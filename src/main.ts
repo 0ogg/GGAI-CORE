@@ -254,9 +254,9 @@ export default class GGAICorePlugin extends Plugin {
       spinner.style.cssText = "flex:0 0 auto;font-family:var(--font-monospace)";
 
       // 요청을 유발한 기능이 있으면 "번역 (gpt-4o)"처럼, 없으면 모델명만.
-      // 모바일 등에서 UI를 가리지 않도록 8자까지만 표시하고 나머지는 생략한다.
+      // 모바일 등에서 UI를 가리지 않도록 14자를 넘으면 10자까지만 표시하고 나머지는 생략한다.
       const labelText = task.label ? `${task.label} (${task.model})` : task.model;
-      const shortText = labelText.length > 8 ? `${labelText.slice(0, 8)}…` : labelText;
+      const shortText = labelText.length > 14 ? `${labelText.slice(0, 10)}…` : labelText;
       const label = wrap.createSpan({ text: shortText });
       label.setAttr("aria-label", labelText);
       label.style.cssText = "flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
