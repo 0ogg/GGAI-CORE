@@ -115,6 +115,13 @@ A. 사용하려는 서비스의 키만 있으면 됩니다. Anthropic만 쓴다�
 **Q. 로컬 AI(Ollama 등)도 쓸 수 있나요?**  
 A. 네. 프로바이더를 "OpenAI 호환"으로 선택하고 Ollama의 baseUrl(`http://localhost:11434/v1`)을 입력하면 됩니다.
 
+**Q. AWS Bedrock도 쓸 수 있나요?**  
+A. 부분적으로 가능합니다. Bedrock의 기본 API는 AWS SigV4 서명을 요구해서 그대로는 지원하지 않지만, Bedrock이 제공하는 **호환 엔드포인트**는 Bedrock API 키로 붙일 수 있습니다.
+
+- **Claude 모델** — 프로바이더 "Anthropic", baseUrl `https://bedrock-mantle.{리전}.api.aws`, **Bearer 인증 사용** 켜기, 모델에는 Bedrock 모델 ID를 직접 입력. (Bedrock에서 Messages 호환 API를 지원하는 Claude 모델만 됩니다)
+- **gpt-oss / Nemotron 등 오픈웨이트 모델** — 프로바이더 "OpenAI 호환", baseUrl `https://bedrock-runtime.{리전}.amazonaws.com/openai/v1`.
+- Nova, Titan 등 그 외 Bedrock 전용 모델은 지원하지 않습니다.
+
 **Q. GGAI Core 자체는 무슨 기능을 하나요?**  
 A. GGAI Core는 다른 플러그인(예: ggai-writer, ggai-agent)이 사용하는 AI 연결 허브입니다. 단독으로는 AI 기능을 직접 실행하지 않고, API 키/프로필 관리와 AI 요청 중계를 담당합니다.
 

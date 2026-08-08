@@ -84,6 +84,12 @@ const STRINGS = {
       "Express 모드(API 키)는 비워도 됩니다. " +
       "OAuth 액세스 토큰을 쓰려면 .../projects/{프로젝트}/locations/{리전}/publishers/google/models 전체 경로를 입력합니다.",
     base_url_desc_default: "선택. 비워두면 기본값 사용",
+    field_auth_bearer: "Bearer 인증 사용",
+    desc_auth_bearer:
+      "끄면 x-api-key 헤더(Anthropic 공식 API 방식). " +
+      "Authorization: Bearer 를 요구하는 엔드포인트에서만 켜세요. " +
+      "예: AWS Bedrock의 Anthropic 호환 엔드포인트 — Base URL에 https://bedrock-mantle.{리전}.api.aws 를 넣고 " +
+      "이 옵션을 켠 뒤 모델에 Bedrock 모델 ID를 직접 입력합니다(Messages 호환을 지원하는 Claude 모델만 가능).",
     field_api_key: "API 키",
     desc_api_key:
       "저장 시 아래 'API 키 이름'으로 Secrets Vault에 보관됩니다. 이미 저장된 키가 있으면 비워도 됩니다.",
@@ -350,6 +356,13 @@ const STRINGS = {
       "Express mode (API key) can be left empty. " +
       "To use an OAuth access token, enter the full .../projects/{project}/locations/{region}/publishers/google/models path.",
     base_url_desc_default: "Optional. Uses provider default if empty",
+    field_auth_bearer: "Use Bearer auth",
+    desc_auth_bearer:
+      "Off = x-api-key header (official Anthropic API). " +
+      "Turn on only for endpoints that require Authorization: Bearer. " +
+      "Example: the Anthropic-compatible endpoint on AWS Bedrock — set Base URL to " +
+      "https://bedrock-mantle.{region}.api.aws, enable this, and type the Bedrock model ID into the model field " +
+      "(only Claude models that support the Messages-compatible API).",
     field_api_key: "API Key",
     desc_api_key:
       "Saved to Secrets Vault under the 'API Key Name' below. Leave empty if a key is already stored.",

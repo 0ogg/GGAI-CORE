@@ -49,6 +49,8 @@ type EditorState = {
   kind: ProfileKind;
   provider: ProviderKind;
   baseUrl: string;
+  /** anthropic provider 전용. true면 Authorization: Bearer로 인증 (AWS Bedrock 등). */
+  bearerAuth: boolean;
   apiKeyRef: string;
   apiKey: string;
   model: string;
@@ -203,15 +205,37 @@ export class ProfileModal extends Modal {
       );
     }
 
+    // Bearer 토글은 anthropic + baseUrl이 입력된 경우에만 노출한다.
+    // (공식 api.anthropic.com만 쓰는 대다수에게는 보일 이유가 없는 옵션)
+    let bearerRow: Setting | null = null;
+    const syncBearerRow = () => {
+      if (bearerRow) bearerRow.settingEl.toggle(!!this.state.baseUrl.trim());
+    };
+
     this.tip(
       new Setting(contentEl).setName(L("field_base_url")).addText((t) =>
         t
           .setPlaceholder("https://...")
           .setValue(this.state.baseUrl)
-          .onChange((v) => (this.state.baseUrl = v))
+          .onChange((v) => {
+            this.state.baseUrl = v;
+            // render()를 다시 돌리면 입력 포커스가 날아가므로 표시 여부만 갱신한다.
+            syncBearerRow();
+          })
       ),
       baseUrlDesc(this.state, L)
     );
+
+    // Anthropic Messages API를 대신 제공하는 게이트웨이(AWS Bedrock 등)는 Bearer 토큰을 요구한다.
+    if (this.state.provider === "anthropic") {
+      bearerRow = this.tip(
+        new Setting(contentEl).setName(L("field_auth_bearer")).addToggle((t) =>
+          t.setValue(this.state.bearerAuth).onChange((v) => (this.state.bearerAuth = v))
+        ),
+        L("desc_auth_bearer")
+      );
+      syncBearerRow();
+    }
 
     // Vertex 서비스 계정 JSON은 여러 줄이라 textarea로 붙여넣게 한다.
     if (this.state.provider === "vertex") {
@@ -447,7 +471,10 @@ export class ProfileModal extends Modal {
     if (kind === "anthropic") {
       const p = getProvider("anthropic");
       if (!p) return null;
-      return this.state.baseUrl ? { ...p, baseUrl: this.state.baseUrl } : p;
+      const withAuth: Provider = this.state.bearerAuth
+        ? { ...p, authHeader: "Authorization", authPrefix: "Bearer " }
+        : p;
+      return this.state.baseUrl ? { ...withAuth, baseUrl: this.state.baseUrl } : withAuth;
     }
     if (kind === "openai") {
       const p = getProvider("openai");
@@ -1182,6 +1209,14 @@ export class ProfileModal extends Modal {
       name: this.state.name.trim(),
       provider: this.state.provider,
       baseUrl: this.state.baseUrl.trim() || undefined,
+      // authScheme은 anthropic + 커스텀 baseUrl에서만 의미가 있다.
+      // 다른 provider로 바꾸거나 baseUrl을 지우고 저장하면 공식 API 기본값(x-api-key)으로 되돌아간다.
+      authScheme:
+        this.state.provider === "anthropic" &&
+        this.state.bearerAuth &&
+        this.state.baseUrl.trim()
+          ? ("bearer" as const)
+          : undefined,
       apiKeyRef,
       model: this.state.model.trim(),
       createdAt: this.original?.createdAt ?? Date.now(),
@@ -1462,6 +1497,7 @@ function initState(
       kind: defaultKind,
       provider,
       baseUrl: "",
+      bearerAuth: false,
       apiKeyRef: "",
       apiKey: "",
       model: "",
@@ -1481,6 +1517,7 @@ function initState(
     kind: existing.kind,
     provider: existing.provider,
     baseUrl: existing.baseUrl ?? "",
+    bearerAuth: existing.authScheme === "bearer",
     apiKeyRef: existing.apiKeyRef,
     apiKey:
       plugin.secretsVault.get(existing.apiKeyRef) ??

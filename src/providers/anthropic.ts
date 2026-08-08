@@ -26,17 +26,13 @@ export class AnthropicAdapter implements ProviderAdapter {
 
   async chat(call: ResolvedCall<ChatRequest>): Promise<ChatResponse> {
     const body = buildAnthropicBody(call, /*stream*/ false);
-    const url = (call.profile.baseUrl ?? "https://api.anthropic.com") + "/v1/messages";
+    const url = resolveAnthropicBaseUrl(call.profile) + "/v1/messages";
     call.log?.({ phase: "request", transport: "chat", url, body: summarizeAnthropicBody(body) });
 
     const res = await requestUrlAbortable({
       url,
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": call.apiKey,
-        "anthropic-version": "2023-06-01",
-      },
+      headers: anthropicHeaders(call.profile, call.apiKey),
       body: JSON.stringify(body),
       throw: false,
     }, call.signal);
@@ -66,18 +62,14 @@ export class AnthropicAdapter implements ProviderAdapter {
 
   async *chatStream(call: ResolvedCall<ChatRequest>): AsyncIterable<ChatEvent> {
     const body = buildAnthropicBody(call, /*stream*/ true);
-    const url = (call.profile.baseUrl ?? "https://api.anthropic.com") + "/v1/messages";
+    const url = resolveAnthropicBaseUrl(call.profile) + "/v1/messages";
     call.log?.({ phase: "request", transport: "chatStream", url, body: summarizeAnthropicBody(body) });
 
     let res: Response;
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": call.apiKey,
-          "anthropic-version": "2023-06-01",
-        },
+        headers: anthropicHeaders(call.profile, call.apiKey),
         body: JSON.stringify(body),
         signal: call.signal,
       });
@@ -193,13 +185,9 @@ export class AnthropicAdapter implements ProviderAdapter {
   async validate(profile: GGAIModelProfile, apiKey: string) {
     try {
       const res = await requestUrl({
-        url: (profile.baseUrl ?? "https://api.anthropic.com") + "/v1/messages",
+        url: resolveAnthropicBaseUrl(profile) + "/v1/messages",
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-        },
+        headers: anthropicHeaders(profile, apiKey),
         body: JSON.stringify({
           model: profile.model,
           max_tokens: 1,
@@ -216,6 +204,27 @@ export class AnthropicAdapter implements ProviderAdapter {
 }
 
 // ── 공용 빌더/정규화 ──
+
+/** 사용자가 손으로 입력한 baseUrl의 끝 슬래시를 제거 (`//v1/messages` 방지). */
+function resolveAnthropicBaseUrl(profile: GGAIModelProfile): string {
+  return (profile.baseUrl ?? "https://api.anthropic.com").replace(/\/+$/, "");
+}
+
+/**
+ * Messages API 공통 헤더.
+ * profile.authScheme === "bearer"면 Authorization: Bearer로 보낸다.
+ * (AWS Bedrock의 Anthropic 호환 엔드포인트 등 Bedrock API 키를 쓰는 게이트웨이용.
+ *  Bedrock은 x-api-key를 받지 않고, 반대로 공식 API는 Bearer를 받지 않으므로 둘 중 하나만 보낸다.)
+ */
+function anthropicHeaders(profile: GGAIModelProfile, apiKey: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "anthropic-version": "2023-06-01",
+  };
+  if (profile.authScheme === "bearer") headers["Authorization"] = `Bearer ${apiKey}`;
+  else headers["x-api-key"] = apiKey;
+  return headers;
+}
 
 function buildAnthropicBody(call: ResolvedCall<ChatRequest>, stream: boolean) {
   const { profile, request } = call;

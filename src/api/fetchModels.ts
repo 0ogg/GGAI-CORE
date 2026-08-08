@@ -13,26 +13,46 @@ export async function fetchModels(
     return [];
   }
 
-  const url = buildModelsUrl(provider, apiKey);
   const headers = buildHeaders(provider, apiKey);
+  const all: ModelInfo[] = [];
+  // Gemini의 /models는 한 번에 50개까지만 주고 나머지는 nextPageToken으로 넘긴다.
+  // 목록이 이름순이라 안 따라가면 최신 세대가 통째로 잘린다. (다음 토큰을 주는
+  // 프로바이더에서만 반복되고, 나머지는 1회로 끝난다.)
+  let pageToken: string | undefined;
+  for (let page = 0; page < 20; page++) {
+    const url = buildModelsUrl(provider, apiKey, pageToken);
+    const response = await requestUrl({ url, headers });
 
-  const response = await requestUrl({ url, headers });
+    if (response.status !== 200) {
+      throw new Error(
+        `모델 목록 조회 실패 (${response.status}): ${provider.name}`
+      );
+    }
 
-  if (response.status !== 200) {
-    throw new Error(
-      `모델 목록 조회 실패 (${response.status}): ${provider.name}`
-    );
+    all.push(...parseModelsResponse(provider, response.json));
+
+    const next = response.json?.nextPageToken;
+    if (typeof next !== "string" || !next) break;
+    pageToken = next;
   }
 
-  return parseModelsResponse(provider, response.json);
+  return all;
 }
 
-function buildModelsUrl(provider: Provider, apiKey: string): string {
-  let url = provider.baseUrl + provider.modelsEndpoint;
+function buildModelsUrl(
+  provider: Provider,
+  apiKey: string,
+  pageToken?: string
+): string {
+  const params: string[] = [];
   if (provider.authQueryParam) {
-    url += `?${provider.authQueryParam}=${apiKey}`;
+    params.push(`${provider.authQueryParam}=${apiKey}`);
   }
-  return url;
+  if (pageToken) {
+    params.push(`pageToken=${encodeURIComponent(pageToken)}`);
+  }
+  const url = provider.baseUrl + provider.modelsEndpoint;
+  return params.length > 0 ? `${url}?${params.join("&")}` : url;
 }
 
 function buildHeaders(

@@ -22,6 +22,14 @@ export interface ModelProfileBase {
   kind: ProfileKind;
   provider: ProviderKind;
   baseUrl?: string;
+  /**
+   * 인증 헤더 방식. 현재 anthropic provider에서만 해석된다.
+   * - undefined | "x-api-key": `x-api-key: <key>` (Anthropic 공식 API 기본값)
+   * - "bearer": `Authorization: Bearer <key>`
+   *   AWS Bedrock의 Anthropic Messages 호환 엔드포인트(bedrock-mantle)처럼
+   *   Bearer 토큰을 요구하는 게이트웨이용.
+   */
+  authScheme?: "x-api-key" | "bearer";
   apiKeyRef: string;          // 설계상은 참조키, 실구현에서는 secrets map의 id로 사용
   model: string;
   createdAt: number;
