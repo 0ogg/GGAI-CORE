@@ -94,14 +94,20 @@ export const BUILTIN_PROVIDERS: Provider[] = [
     isOpenAICompatible: false,
     requiresServer: false,
     capabilities: ["chat"],
-    // Vertex는 API 키로 접근 가능한 공개 모델 목록 엔드포인트가 없어 정적 목록을 제공한다.
-    // (모델명은 텍스트 입력으로 직접 지정도 가능)
+    // Vertex 익스프레스 모드(API 키)에는 모델 목록 엔드포인트 자체가 없다
+    // (generateContent / streamGenerateContent / countTokens 뿐) → 손으로 유지하는 목록.
+    // 새 세대가 나오면 여기에 추가한다. 목록에 없는 모델도 모델명 직접 입력으로 쓸 수 있고,
+    // Pro가 404면 preview 접미사(예: gemini-3.1-pro-preview)를 직접 입력한다.
     staticModels: [
+      { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro" },
+      { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash" },
+      { id: "gemini-3.5-flash", name: "Gemini 3.5 Flash" },
+      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite" },
+      { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite" },
+      { id: "gemini-3-flash", name: "Gemini 3 Flash" },
       { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
       { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
       { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash-Lite" },
-      { id: "gemini-2.0-flash", name: "Gemini 2.0 Flash" },
-      { id: "gemini-2.0-flash-lite", name: "Gemini 2.0 Flash-Lite" },
     ],
   },
   {
