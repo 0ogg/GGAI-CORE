@@ -45,6 +45,11 @@ export interface GGAISettings {
   defaultMaxTurns: number;
   logRequests: boolean;
   uiLanguage: "ko" | "en";
+  /**
+   * 요청/응답 원문을 보관할 요청(호출) 건수. 0~REQUEST_LOG_LIMIT_MAX, 기본
+   * REQUEST_LOG_LIMIT_DEFAULT. 초과분은 오래된 호출부터 자동 삭제된다.
+   */
+  requestLogLimit?: number;
   // apiKeyRef -> 직렬화 여부. true인 ref는 같은 키를 공유하는 모든 프로필의
   // 요청을 한 번에 하나씩 순차 실행(429 방지).
   serialQueueRefs?: Record<string, boolean>;

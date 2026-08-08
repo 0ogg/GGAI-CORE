@@ -116,13 +116,10 @@ function mediaTypeFromFormat(f: string): string {
   return "application/octet-stream";
 }
 
+// 로그 뷰는 full을 그대로 보여준다. head/tail까지 함께 담으면 같은 내용을 한 벌 더
+// 저장할 뿐이라 넣지 않는다. 용량 상한은 RequestLogStore가 담당한다.
 function summarizeText(text: string): Record<string, unknown> {
-  return {
-    length: text.length,
-    head: text.slice(0, 1200),
-    tail: text.length > 1200 ? text.slice(-1200) : "",
-    full: text,
-  };
+  return { length: text.length, full: text };
 }
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {

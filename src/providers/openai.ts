@@ -51,7 +51,6 @@ export class OpenAIAdapter implements ProviderAdapter {
       text: summarizeText(normalized.text),
       stopReason: normalized.stopReason,
       usage: normalized.usage,
-      raw: res.json,
     };
     if (normalized.reasoning) {
       chatLogResp.reasoning = summarizeText(normalized.reasoning);
@@ -110,7 +109,10 @@ export class OpenAIAdapter implements ProviderAdapter {
 
     let fullText = "";
     let fullReasoning = "";
-    const rawEvents: unknown[] = [];
+    // SSE 청크는 개수만 센다. 예전에는 청크 객체를 전부 모아 로그에 넣었는데,
+    // 응답 1건에 수천 개가 쌓여 로그 용량 폭증의 주된 원인이었고 로그 뷰는
+    // 이 필드를 렌더하지도 않았다.
+    let eventCount = 0;
     // id별 tool_call 누적 (OpenAI의 델타는 index 기반이라 별도 배열로 관리)
     const toolAccumByIndex: Record<number, { id: string; name: string; rawArgs: string }> = {};
     let stopReason: ChatResponse["stopReason"] = "end";
@@ -120,13 +122,12 @@ export class OpenAIAdapter implements ProviderAdapter {
       if (!evt.data) continue;
       if (evt.data === "[DONE]") break;
       let data: OpenAIStreamEvent;
+      eventCount++;
       try {
         data = JSON.parse(evt.data) as OpenAIStreamEvent;
       } catch {
-        rawEvents.push({ parseError: true, data: evt.data });
         continue;
       }
-      rawEvents.push(data);
       const choice = data.choices?.[0];
       if (!choice) {
         if (data.usage) {
@@ -192,12 +193,13 @@ export class OpenAIAdapter implements ProviderAdapter {
       yield { type: "tool-call-end", toolCallId: tc.id, name: tc.name, input: tc.input };
     }
 
-    const raw = {
-      status: res.status,
-      eventCount: rawEvents.length,
-      events: rawEvents,
+    const logResponse: Record<string, unknown> = {
+      text: summarizeText(fullText),
+      textLen: fullText.length,
+      stopReason,
+      usage,
+      eventCount,
     };
-    const logResponse: Record<string, unknown> = { text: summarizeText(fullText), textLen: fullText.length, stopReason, usage, raw };
     if (fullReasoning) {
       logResponse.reasoning = summarizeText(fullReasoning);
     }
@@ -217,7 +219,9 @@ export class OpenAIAdapter implements ProviderAdapter {
         toolCalls,
         stopReason,
         usage,
-        raw,
+        // SSE 청크 배열은 담지 않는다 — 긴 응답에서 수천 개가 메모리에 남는다.
+        // (anthropic/google의 chatStream도 raw는 비운다.)
+        raw: { status: res.status, eventCount },
       },
     };
   }
@@ -243,7 +247,7 @@ export class OpenAIAdapter implements ProviderAdapter {
       throw new Error(`OpenAI text ${res.status}: ${res.text ?? ""}`);
     }
     const text = extractOpenAIText(res.json?.choices?.[0]);
-    call.log?.({ phase: "response", transport: "text", url, status: res.status, response: { text: summarizeText(text), raw: res.json } });
+    call.log?.({ phase: "response", transport: "text", url, status: res.status, response: { text: summarizeText(text) } });
     return { text, raw: res.json };
   }
 
@@ -443,13 +447,8 @@ function summarizeMessage(message: unknown): unknown {
   };
 }
 
+// 로그 뷰는 full을 그대로 보여준다. head/tail까지 함께 담으면 같은 내용을 한 벌 더
+// 저장할 뿐이라 넣지 않는다. 용량 상한은 RequestLogStore가 담당한다.
 function summarizeText(text: string): Record<string, unknown> {
-  const head = text.slice(0, 1200);
-  const tail = text.length > 1200 ? text.slice(-1200) : "";
-  return {
-    length: text.length,
-    head,
-    tail,
-    full: text,
-  };
+  return { length: text.length, full: text };
 }

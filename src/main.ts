@@ -6,7 +6,13 @@ import { ProfileStore } from "./storage/profile-store.ts";
 import { SecretsVault } from "./storage/secrets-vault.ts";
 import { ProviderRegistry } from "./providers/index.ts";
 import { GenerationService, GGAISettings } from "./services/generation-service.ts";
-import { RequestLogStore, type RequestLogEntry } from "./services/request-log.ts";
+import {
+  RequestLogStore,
+  REQUEST_LOG_LIMIT_DEFAULT,
+  normalizeRequestLogLimit,
+  type RequestLogEntry,
+} from "./services/request-log.ts";
+import { RequestLogFile } from "./storage/request-log-file.ts";
 import { ErrorLogStore, type ErrorLogEntry } from "./services/error-log.ts";
 import { AgentRuntime } from "./services/agent-runtime.ts";
 import { createApi, GGAIApi } from "./api.ts";
@@ -58,6 +64,10 @@ interface GGAIDataShape {
   ggai_profiles: GGAIModelProfile[];
   ggai_secrets: Record<string, string>;
   ggai_settings: GGAISettings;
+  /**
+   * @deprecated 상세 요청 로그는 플러그인 폴더의 request-logs.json으로 이관됐다.
+   * 예전 버전이 남긴 값은 onload에서 한 번 옮긴 뒤 data.json에서 제거된다.
+   */
   ggai_request_logs: RequestLogEntry[];
   ggai_error_logs: ErrorLogEntry[];
   [otherKey: string]: unknown;
@@ -69,6 +79,7 @@ const DEFAULT_GGAI_SETTINGS: GGAISettings = {
   logRequests: false,
   uiLanguage: "ko",
   serialQueueRefs: {},
+  requestLogLimit: REQUEST_LOG_LIMIT_DEFAULT,
 };
 
 declare global {
@@ -85,7 +96,6 @@ export default class GGAICorePlugin extends Plugin {
     profiles: GGAIModelProfile[];
     secrets: Record<string, string>;
     settings: GGAISettings;
-    requestLogs: RequestLogEntry[];
     errorLogs: ErrorLogEntry[];
   };
   profileStore!: ProfileStore;
@@ -96,6 +106,11 @@ export default class GGAICorePlugin extends Plugin {
   requestLogs!: RequestLogStore;
   errorLogs!: ErrorLogStore;
   api!: GGAIApi;
+  // 요청 로그는 data.json이 아닌 플러그인 폴더의 별도 파일에 보관한다.
+  private requestLogFile!: RequestLogFile;
+  // data.json에 있던 GGAI 소유가 아닌 키들. persist()가 매번 파일을 다시 읽지 않고도
+  // 보존할 수 있도록 로드 시 한 번만 캐시한다.
+  private foreignData: Record<string, unknown> = {};
   // 활성 요청 id → 그 요청을 표시 중인 토스트 + 스피너 span
   private activeNotices: Map<number, { notice: Notice; spinnerEl: HTMLElement }> = new Map();
   private spinnerTimer: number | null = null;
@@ -105,22 +120,56 @@ export default class GGAICorePlugin extends Plugin {
 
   async onload(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<GGAIDataShape> | null;
+    const {
+      ggai_profiles,
+      ggai_secrets,
+      ggai_settings,
+      ggai_request_logs: legacyRequestLogs,
+      ggai_error_logs,
+      ...foreign
+    } = loaded ?? {};
+    this.foreignData = foreign;
 
     this.data = {
-      profiles: loaded?.ggai_profiles ?? [],
-      secrets: loaded?.ggai_secrets ?? {},
+      profiles: ggai_profiles ?? [],
+      secrets: ggai_secrets ?? {},
       settings: {
         ...DEFAULT_GGAI_SETTINGS,
-        ...(loaded?.ggai_settings ?? {}),
+        ...(ggai_settings ?? {}),
       },
-      requestLogs: loaded?.ggai_request_logs ?? [],
-      errorLogs: loaded?.ggai_error_logs ?? [],
+      errorLogs: ggai_error_logs ?? [],
     };
+
+    // 요청 로그: 별도 파일이 우선. 없으면 예전 data.json에 있던 값을 이어받는다.
+    this.requestLogFile = new RequestLogFile(this.app, this.pluginDir());
+    const storedLogs = await this.requestLogFile.load();
+    const legacyCount = Array.isArray(legacyRequestLogs) ? legacyRequestLogs.length : 0;
+    const carryOverLegacy = !storedLogs && legacyCount > 0;
 
     this.secretsVault = new SecretsVault(this.data.secrets, () => this.persist());
     this.profileStore = new ProfileStore(this.data.profiles, () => this.persist());
-    this.requestLogs = new RequestLogStore(this.data.requestLogs, () => this.persist());
+    this.requestLogs = new RequestLogStore(
+      storedLogs ?? (Array.isArray(legacyRequestLogs) ? legacyRequestLogs : []),
+      () => this.requestLogFile.schedule(this.requestLogs.snapshot()),
+      () => normalizeRequestLogLimit(this.data.settings.requestLogLimit)
+    );
     this.errorLogs = new ErrorLogStore(this.data.errorLogs, () => this.persist());
+
+    // 예전 버전에서 올라온 경우: data.json에 쌓여 있던 로그를 별도 파일로 옮기고
+    // data.json에서는 지운다(persist가 더는 그 키를 쓰지 않는다). 사용자가 따로 할 일은 없다.
+    // (RequestLogStore 생성자가 이미 불필요한 필드를 걷어내고 보관 건수까지 맞춰뒀다.)
+    if (legacyCount > 0) {
+      if (carryOverLegacy) {
+        this.requestLogFile.schedule(this.requestLogs.snapshot());
+        await this.requestLogFile.flush();
+      }
+      await this.persist();
+      console.log(
+        `[GGAI Core] data.json의 요청 로그 ${legacyCount}줄을 정리했습니다` +
+          (carryOverLegacy ? " (request-logs.json으로 이관)" : "")
+      );
+    }
+
     this.providers = new ProviderRegistry();
     this.generation = new GenerationService(
       this.profileStore,
@@ -216,6 +265,8 @@ export default class GGAICorePlugin extends Plugin {
       this.generation?.cancelAll();
       this.agentRuntime?.cancelAll();
     } catch { /* ignore */ }
+    // 디바운스 대기 중인 로그를 잃지 않도록 마지막으로 한 번 기록한다.
+    await this.flushRequestLogs();
     this.unsubActive?.();
     this.unsubActive = null;
     this.unsubError?.();
@@ -353,17 +404,30 @@ export default class GGAICorePlugin extends Plugin {
     this.spinnerFrame = 0;
   }
 
+  /**
+   * data.json 저장. 요청 로그는 여기에 포함되지 않는다 — 별도 파일(request-logs.json)이
+   * 담당하므로, 생성이 일어날 때마다 프로필·키가 든 이 파일을 다시 쓸 일이 없다.
+   * ggai_request_logs 키는 넣지 않으므로 예전 버전이 남긴 값도 첫 저장에서 사라진다.
+   */
   async persist(): Promise<void> {
-    const existing = ((await this.loadData()) as Record<string, unknown>) ?? {};
     const merged: Record<string, unknown> = {
-      ...existing,
+      ...this.foreignData,
       ggai_profiles: this.profileStore ? this.profileStore.snapshot() : this.data.profiles,
       ggai_secrets: this.secretsVault ? this.secretsVault.snapshot() : this.data.secrets,
       ggai_settings: this.data.settings,
-      ggai_request_logs: this.requestLogs ? this.requestLogs.snapshot() : this.data.requestLogs,
       ggai_error_logs: this.errorLogs ? this.errorLogs.snapshot() : this.data.errorLogs,
     };
     await this.saveData(merged);
+  }
+
+  /** 예약된 요청 로그 저장을 즉시 파일에 반영한다. */
+  flushRequestLogs(): Promise<void> {
+    return this.requestLogFile?.flush() ?? Promise.resolve();
+  }
+
+  /** 요청 로그 파일이 놓일 플러그인 폴더 경로. */
+  private pluginDir(): string {
+    return this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
   }
 
   /**
