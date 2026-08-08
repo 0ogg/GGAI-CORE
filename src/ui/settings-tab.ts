@@ -3,6 +3,7 @@ import type GGAICorePlugin from "../main.ts";
 import type { GGAIModelProfile, ProfileKind } from "../types/profile.ts";
 import { ProfileModal } from "./profile-modal.ts";
 import { LogView } from "./log-view.ts";
+import { normalizeRequestLogLimit, REQUEST_LOG_LIMIT_MAX } from "../services/request-log.ts";
 import { makeT, type Lang } from "./strings.ts";
 
 type TabId = "profiles" | "secrets" | "logs" | "advanced" | "about";
@@ -312,16 +313,38 @@ export class GGAISettingsTab extends PluginSettingTab {
   private renderLogs(el: HTMLElement): void {
     const L = makeT(this.lang);
     el.createEl("h2", { text: L("log_modal_title") });
+
+    // 툴바 한 줄 — 보관 건수 설정을 Setting 블록으로 두면 설명만 서너 줄을 먹어
+    // 목록이 화면 밖으로 밀린다. 설명은 툴팁(데스크톱 hover / 모바일 롱프레스)으로 넘긴다.
     const actions = el.createDiv();
-    actions.style.display = "flex";
-    actions.style.gap = "8px";
-    actions.style.marginBottom = "12px";
+    actions.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;";
 
     actions.createEl("button", { text: "Refresh" }).onclick = () => this.display();
-    actions.createEl("button", { text: "Clear logs" }).onclick = () => {
+    actions.createEl("button", { text: "Clear logs" }).onclick = async () => {
       if (!confirm("Clear all GGAI logs?")) return;
       this.plugin.errorLogs.clear();
       this.plugin.requestLogs.clear();
+      await this.plugin.flushRequestLogs();
+      this.display();
+    };
+
+    const limitWrap = actions.createDiv();
+    limitWrap.style.cssText = "display:flex;align-items:center;gap:6px;margin-left:auto;";
+    limitWrap.setAttr("title", L("setting_log_limit_desc"));
+    limitWrap.createSpan({ text: L("log_limit_short") }).style.cssText = "font-size:12px;opacity:0.7;";
+    const limitInput = limitWrap.createEl("input", { type: "number" });
+    limitInput.value = String(normalizeRequestLogLimit(this.plugin.data.settings.requestLogLimit));
+    limitInput.min = "0";
+    limitInput.max = String(REQUEST_LOG_LIMIT_MAX);
+    limitInput.style.width = "64px";
+    limitInput.setAttr("aria-label", L("setting_log_limit_name"));
+    // 타이핑 중간값으로 로그를 깎지 않도록 확정(blur/Enter) 시점에만 반영한다.
+    limitInput.onchange = async () => {
+      const next = normalizeRequestLogLimit(limitInput.value);
+      limitInput.value = String(next);
+      this.plugin.data.settings.requestLogLimit = next;
+      this.plugin.requestLogs.applyLimit();
+      await this.plugin.persist();
       this.display();
     };
 
