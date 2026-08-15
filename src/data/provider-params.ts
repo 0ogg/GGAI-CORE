@@ -91,7 +91,8 @@ export function getProviderParamDefaults(
 //   DeepSeek V4: reasoning_effort (실효 high/max — low/med→high, xhigh→max) / 끄기 thinking:{type:"disabled"}
 //   OpenRouter:  reasoning: { effort: minimal~xhigh } / 끄기 { enabled: false }
 //   z.ai(GLM):   GLM-4.6/4.7 = thinking:{type:"disabled"}만(레벨 없음).
-//                GLM-5/5.1/5.2 = reasoning_effort "high"|"max" 추가 지원(기본값 max) — 모델명으로 분기.
+//                GLM-5 계열 = reasoning_effort 추가 지원(기본값 max) — 모델명으로 분기.
+//                (5/5.1/5.2 = high|max, 5.3부터 low 추가)
 //   vLLM:        모델 의존 — Qwen은 chat_template_kwargs:{enable_thinking:false}, gpt-oss는 reasoning_effort
 //   Ollama:      /v1 호환 엔드포인트에서는 reasoning_effort (low/med/high, 끄기=none). think:bool은 /v1에서 무효.
 //   Kimi:        thinking 네이티브 — reasoning_effort 전송 시 400(거부)
@@ -180,7 +181,10 @@ const REASONING_COMPAT: Record<CompatService, ReasoningSupport> = {
 // z.ai GLM-5/5.1/5.2 계열 전용 — reasoning_effort "high"|"max" 지원(기본값 max).
 // GLM-4.6/4.7 이하는 위 REASONING_COMPAT.zai(레벨 없음)를 그대로 사용.
 const REASONING_ZAI_GLM5: ReasoningSupport = {
-  efforts: ["high", "max"],
+  // GLM-5.3(2026-08)이 low를 추가했다 — 5.3의 단계는 low/high/max (medium 없음).
+  // 끄기는 그대로 둔다: 코딩 플랜 엔드포인트는 disabled를 200으로 받고(서버가 low로 처리),
+  // z.ai가 끄기를 되살리면 우리가 보내는 값이 이미 맞다.
+  efforts: ["low", "high", "max"],
   canDisable: true,
   disablePayload: { thinking: { type: "disabled" } },
   effortPayload: reasoningEffortParam,
