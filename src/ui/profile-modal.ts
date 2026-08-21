@@ -99,6 +99,14 @@ type EditorState = {
   imagePrompt?: string;
   negativePrompt?: string;
   useOrder?: boolean;
+  useCoords?: boolean;
+  legacyUc?: boolean;
+  // image ─ 프리셋 토글
+  qualityBoost?: boolean;
+  tagHintQt?: number;
+  tagHintUcPreset?: number;
+  // image ─ v5
+  straightAlpha?: boolean;
   // image ─ advanced
   controlnetStrength?: number;
   preferBrownian?: boolean;
@@ -728,9 +736,175 @@ export class ProfileModal extends Modal {
     );
   }
 
+  private renderTestResult(el: HTMLElement): void {
+    el.empty();
+    if (!this.testResult) return;
+    el.style.margin = "0 0 12px 0";
+    const img = el.createEl("img", { attr: { src: this.testResult.dataUrl } });
+    img.style.maxWidth = "100%";
+    img.style.borderRadius = "6px";
+    img.style.display = "block";
+    el.createDiv({ text: this.testResult.caption, cls: "setting-item-description" });
+  }
+
+  /**
+   * 저장하지 않은 현재 편집값으로 이미지 1장을 생성한다.
+   * 프로필 스토어를 거치지 않고 임시 프로필을 만들어 어댑터를 직접 호출하므로,
+   * 저장 전 파라미터를 그대로 검증할 수 있다.
+   */
+  private async runImageTest(resultEl: HTMLElement): Promise<void> {
+    const L = makeT(this.lang);
+    const model = this.state.model.trim();
+    if (!model) {
+      new Notice(L("notice_model_required"));
+      return;
+    }
+    const apiKeyRef = this.state.apiKeyRef.trim() || this.defaultApiKeyRef();
+    const apiKey =
+      this.state.apiKey ||
+      this.plugin.secretsVault.get(apiKeyRef) ||
+      (this.original as unknown as { apiKey?: string } | undefined)?.apiKey ||
+      "";
+    if (!apiKey) {
+      new Notice(L("notice_enter_api_key"));
+      return;
+    }
+    // 시드가 비어 있으면 어댑터가 매번 난수를 쓴다 → 원본과 비교할 수 없다.
+    if (this.state.seed === undefined) new Notice(L("notice_test_no_seed"));
+
+    const profile: ImageProfile = {
+      id: this.state.id,
+      name: this.state.name.trim() || model,
+      kind: "image",
+      provider: "novelai",
+      baseUrl: this.state.baseUrl.trim() || undefined,
+      apiKeyRef,
+      model,
+      createdAt: this.original?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      params: this.buildImageParams(),
+    };
+
+    const adapter = this.plugin.providers.forProfile(profile);
+    if (!adapter.image) {
+      new Notice(L("notice_test_failed").replace("{error}", `${profile.provider}: no image`));
+      return;
+    }
+
+    const ctrl = new AbortController();
+    const callId = `profile-test:${Date.now()}`;
+    try {
+      const res = await adapter.image({
+        profile,
+        apiKey,
+        // prompt를 비워 프로필 메인 프롬프트만 쓰게 한다(원본 재현).
+        // n=1 — nSamples가 여러 장이어도 테스트는 1장만.
+        request: { profileId: profile.id, prompt: "", n: 1, label: L("btn_test_generate") },
+        signal: ctrl.signal,
+        log: (event) =>
+          this.plugin.requestLogs.add({
+            ...event,
+            callId,
+            profileId: profile.id,
+            profileName: profile.name,
+            provider: profile.provider,
+            model: profile.model,
+            label: L("btn_test_generate"),
+          }),
+      });
+      const first = res.images[0];
+      if (!first) {
+        new Notice(L("notice_test_failed").replace("{error}", "empty response"));
+        return;
+      }
+      const dataUrl =
+        first.kind === "base64" ? `data:${first.mediaType};base64,${first.data}` : first.url;
+      const p = profile.params;
+      this.testResult = {
+        dataUrl,
+        caption: `${model} · seed ${p.seed ?? "(random)"} · ${p.width ?? 832}×${p.height ?? 1216} · steps ${p.steps ?? 28} · scale ${p.scale ?? 5}`,
+      };
+      this.renderTestResult(resultEl);
+    } catch (e) {
+      const msg = (e as Error).message ?? String(e);
+      new Notice(L("notice_test_failed").replace("{error}", msg), 10000);
+      console.error("[ggai] image test failed", e);
+    }
+  }
+
+  /** 에디터 state → ImageProfile.params. 저장과 테스트 생성이 같은 값을 쓰도록 공유한다. */
+  private buildImageParams(): ImageProfile["params"] {
+    return {
+      ...(this.state.width !== undefined ? { width: this.state.width } : {}),
+      ...(this.state.height !== undefined ? { height: this.state.height } : {}),
+      ...(this.state.scale !== undefined ? { scale: this.state.scale } : {}),
+      ...(this.state.sampler ? { sampler: this.state.sampler } : {}),
+      ...(this.state.steps !== undefined ? { steps: this.state.steps } : {}),
+      ...(this.state.nSamples !== undefined ? { nSamples: this.state.nSamples } : {}),
+      ...(this.state.seed !== undefined ? { seed: this.state.seed } : {}),
+      ...(this.state.noiseSchedule
+        ? { noiseSchedule: this.state.noiseSchedule as ImageProfile["params"]["noiseSchedule"] }
+        : {}),
+      ...(this.state.cfgRescale !== undefined ? { cfgRescale: this.state.cfgRescale } : {}),
+      ...(this.state.uncondScale !== undefined ? { uncondScale: this.state.uncondScale } : {}),
+      ...(this.state.skipCfgAboveSigma !== undefined
+        ? { skipCfgAboveSigma: this.state.skipCfgAboveSigma }
+        : {}),
+      ...(this.state.skipCfgBelowSigma !== undefined
+        ? { skipCfgBelowSigma: this.state.skipCfgBelowSigma }
+        : {}),
+      ...(this.state.dynamicThresholding !== undefined
+        ? { dynamicThresholding: this.state.dynamicThresholding }
+        : {}),
+      ...(this.state.dynamicThresholdingPercentile !== undefined
+        ? { dynamicThresholdingPercentile: this.state.dynamicThresholdingPercentile }
+        : {}),
+      ...(this.state.dynamicThresholdingMimicScale !== undefined
+        ? { dynamicThresholdingMimicScale: this.state.dynamicThresholdingMimicScale }
+        : {}),
+      ...(this.state.imagePrompt ? { prompt: this.state.imagePrompt } : {}),
+      ...(this.state.negativePrompt !== undefined ? { negativePrompt: this.state.negativePrompt } : {}),
+      ...(this.state.useOrder !== undefined ? { useOrder: this.state.useOrder } : {}),
+      ...(this.state.useCoords !== undefined ? { useCoords: this.state.useCoords } : {}),
+      ...(this.state.legacyUc !== undefined ? { legacyUc: this.state.legacyUc } : {}),
+      ...(this.state.qualityBoost !== undefined
+        ? { qualityBoost: this.state.qualityBoost }
+        : {}),
+      ...(this.state.tagHintQt !== undefined ? { tagHintQt: this.state.tagHintQt } : {}),
+      ...(this.state.tagHintUcPreset !== undefined
+        ? { tagHintUcPreset: this.state.tagHintUcPreset }
+        : {}),
+      ...(this.state.straightAlpha !== undefined
+        ? { straightAlpha: this.state.straightAlpha }
+        : {}),
+      ...(this.state.controlnetStrength !== undefined
+        ? { controlnetStrength: this.state.controlnetStrength }
+        : {}),
+      ...(this.state.preferBrownian !== undefined ? { preferBrownian: this.state.preferBrownian } : {}),
+      ...(this.state.cfgSchedEligibility
+        ? { cfgSchedEligibility: this.state.cfgSchedEligibility }
+        : {}),
+      ...(this.state.deliberateEulerAncestralBug !== undefined
+        ? { deliberateEulerAncestralBug: this.state.deliberateEulerAncestralBug }
+        : {}),
+      ...(this.state.explikeFineDetail !== undefined
+        ? { explikeFineDetail: this.state.explikeFineDetail }
+        : {}),
+      ...(this.state.minimizeSigmaInf !== undefined
+        ? { minimizeSigmaInf: this.state.minimizeSigmaInf }
+        : {}),
+      ...(this.state.uncondPerVibe !== undefined ? { uncondPerVibe: this.state.uncondPerVibe } : {}),
+      ...(this.state.wonkyVibeCorrelation !== undefined
+        ? { wonkyVibeCorrelation: this.state.wonkyVibeCorrelation }
+        : {}),
+    };
+  }
+
   /** NAI 이미지에서 파싱한 파라미터를 editor state에 반영. undefined 필드는 기존값 유지. */
   private applyNaiImport(p: NaiImportedParams): void {
     const s = this.state;
+    // 모델(v5 신규 model_name). 판별 실패 시 기존 모델 유지.
+    if (p.model !== undefined) s.model = p.model;
     if (p.prompt !== undefined) s.imagePrompt = p.prompt || undefined;
     if (p.negativePrompt !== undefined) s.negativePrompt = p.negativePrompt;
     if (p.width !== undefined) s.width = p.width;
@@ -758,6 +932,14 @@ export class ProfileModal extends Modal {
       s.dynamicThresholdingMimicScale = p.dynamicThresholdingMimicScale;
     }
     if (p.useOrder !== undefined) s.useOrder = p.useOrder;
+    if (p.useCoords !== undefined) s.useCoords = p.useCoords;
+    if (p.legacyUc !== undefined) s.legacyUc = p.legacyUc;
+    if (p.straightAlpha !== undefined) s.straightAlpha = p.straightAlpha;
+    // qualityBoost / tagHintQt / tagHintUcPreset 은 프로필 옵션으로는 존재하지만
+    // "이미지에서 가져오기"에서만 제외한다. 이 기능의 목적은 원본과 같은 그림체를
+    // 재현하는 것인데, 프리셋이 붙인 태그는 이미 프롬프트/UC 텍스트에 포함돼 들어와서
+    // 토글까지 켜면 같은 태그가 두 번 들어가기 때문이다. (nai-metadata.ts 주석 참고)
+    // charCaptions 도 같은 이유가 아니라 UI가 없어서 제외 — 파싱 자체를 하지 않는다.
     if (p.controlnetStrength !== undefined) s.controlnetStrength = p.controlnetStrength;
     if (p.preferBrownian !== undefined) s.preferBrownian = p.preferBrownian;
     if (p.cfgSchedEligibility !== undefined) s.cfgSchedEligibility = p.cfgSchedEligibility;
@@ -769,6 +951,11 @@ export class ProfileModal extends Modal {
     if (p.uncondPerVibe !== undefined) s.uncondPerVibe = p.uncondPerVibe;
     if (p.wonkyVibeCorrelation !== undefined) s.wonkyVibeCorrelation = p.wonkyVibeCorrelation;
   }
+
+  /** 테스트 생성 중복 클릭 방지. */
+  private testRunning = false;
+  /** 마지막 테스트 결과. render() 로 UI가 다시 그려져도 살아남게 모달에 보관한다. */
+  private testResult?: { dataUrl: string; caption: string };
 
   private renderImageSection(el: HTMLElement): void {
     const L = makeT(this.lang);
@@ -818,6 +1005,30 @@ export class ProfileModal extends Modal {
       L("desc_import_nai")
     );
 
+    // ── 0-1. 테스트 생성 ─────────────────────────────────────────────────────
+    // 저장하지 않은 현재 편집값 그대로 1장 뽑아본다. 시드가 고정돼 있으면
+    // 원본과 완전히 동일한 그림이 나와야 조건이 맞는 것이다.
+    this.tip(
+      new Setting(el).setName(L("btn_test_generate")).addButton((b) => {
+        b.setButtonText(L("btn_test_generate")).onClick(async () => {
+          if (this.testRunning) return;
+          this.testRunning = true;
+          b.setButtonText(L("btn_test_generating"));
+          b.setDisabled(true);
+          try {
+            await this.runImageTest(resultEl);
+          } finally {
+            this.testRunning = false;
+            b.setButtonText(L("btn_test_generate"));
+            b.setDisabled(false);
+          }
+        });
+      }),
+      L("desc_test_generate")
+    );
+    const resultEl = el.createDiv();
+    this.renderTestResult(resultEl);
+
     // ── 1. Main Prompt ───────────────────────────────────────────────────────
     el.createEl("h4", { text: L("section_main_prompt") });
     this.tip(
@@ -846,6 +1057,46 @@ export class ProfileModal extends Modal {
         t.setValue(this.state.useOrder ?? true).onChange((v) => (this.state.useOrder = v))
       ),
       L("tooltip_use_order")
+    );
+    this.tip(
+      new Setting(el).setName("use_coords").addToggle((t) =>
+        t.setValue(this.state.useCoords ?? false).onChange((v) => (this.state.useCoords = v))
+      ),
+      L("tooltip_use_coords")
+    );
+    this.tip(
+      new Setting(el).setName("legacy_uc").addToggle((t) =>
+        t.setValue(this.state.legacyUc ?? false).onChange((v) => (this.state.legacyUc = v))
+      ),
+      L("tooltip_legacy_uc")
+    );
+
+    // ── 프리셋 토글 ──────────────────────────────────────────────────────────
+    el.createEl("h4", { text: L("section_presets") });
+    el.createEl("div", { text: L("desc_presets"), cls: "setting-item-description" });
+    this.tip(
+      new Setting(el).setName("quality_boost").addToggle((t) =>
+        t.setValue(this.state.qualityBoost ?? false).onChange((v) => (this.state.qualityBoost = v))
+      ),
+      L("tooltip_quality_boost")
+    );
+    this.tip(
+      new Setting(el).setName("tag_hint_qt").addText((t) =>
+        t.setPlaceholder("0").setValue(String(this.state.tagHintQt ?? "")).onChange((v) => {
+          const n = parseInt(v, 10);
+          this.state.tagHintQt = isNaN(n) ? undefined : n;
+        })
+      ),
+      L("tooltip_tag_hint_qt")
+    );
+    this.tip(
+      new Setting(el).setName("tag_hint_uc_preset").addText((t) =>
+        t.setPlaceholder("(미지정)").setValue(String(this.state.tagHintUcPreset ?? "")).onChange((v) => {
+          const n = parseInt(v, 10);
+          this.state.tagHintUcPreset = isNaN(n) ? undefined : n;
+        })
+      ),
+      L("tooltip_tag_hint_uc_preset")
     );
 
     // ── 2. Size ──────────────────────────────────────────────────────────────
@@ -1011,6 +1262,16 @@ export class ProfileModal extends Modal {
           })
       ),
       L("tooltip_dt_percentile")
+    );
+
+    // ── 5.5. V5 전용 ─────────────────────────────────────────────────────────
+    el.createEl("h4", { text: L("section_v5") });
+    el.createEl("div", { text: L("desc_v5"), cls: "setting-item-description" });
+    this.tip(
+      new Setting(el).setName("straight_alpha").addToggle((t) =>
+        t.setValue(this.state.straightAlpha ?? true).onChange((v) => (this.state.straightAlpha = v))
+      ),
+      L("tooltip_straight_alpha")
     );
 
     // ── 6. Vibe Transfer ─────────────────────────────────────────────────────
@@ -1288,58 +1549,7 @@ export class ProfileModal extends Modal {
         provider: "novelai",
         kind: "image",
         isDefault: this.state.isDefault,
-        params: {
-          ...(this.state.width !== undefined ? { width: this.state.width } : {}),
-          ...(this.state.height !== undefined ? { height: this.state.height } : {}),
-          ...(this.state.scale !== undefined ? { scale: this.state.scale } : {}),
-          ...(this.state.sampler ? { sampler: this.state.sampler } : {}),
-          ...(this.state.steps !== undefined ? { steps: this.state.steps } : {}),
-          ...(this.state.nSamples !== undefined ? { nSamples: this.state.nSamples } : {}),
-          ...(this.state.seed !== undefined ? { seed: this.state.seed } : {}),
-          ...(this.state.noiseSchedule
-            ? { noiseSchedule: this.state.noiseSchedule as ImageProfile["params"]["noiseSchedule"] }
-            : {}),
-          ...(this.state.cfgRescale !== undefined ? { cfgRescale: this.state.cfgRescale } : {}),
-          ...(this.state.uncondScale !== undefined ? { uncondScale: this.state.uncondScale } : {}),
-          ...(this.state.skipCfgAboveSigma !== undefined
-            ? { skipCfgAboveSigma: this.state.skipCfgAboveSigma }
-            : {}),
-          ...(this.state.skipCfgBelowSigma !== undefined
-            ? { skipCfgBelowSigma: this.state.skipCfgBelowSigma }
-            : {}),
-          ...(this.state.dynamicThresholding !== undefined
-            ? { dynamicThresholding: this.state.dynamicThresholding }
-            : {}),
-          ...(this.state.dynamicThresholdingPercentile !== undefined
-            ? { dynamicThresholdingPercentile: this.state.dynamicThresholdingPercentile }
-            : {}),
-          ...(this.state.dynamicThresholdingMimicScale !== undefined
-            ? { dynamicThresholdingMimicScale: this.state.dynamicThresholdingMimicScale }
-            : {}),
-          ...(this.state.imagePrompt ? { prompt: this.state.imagePrompt } : {}),
-          ...(this.state.negativePrompt !== undefined ? { negativePrompt: this.state.negativePrompt } : {}),
-          ...(this.state.useOrder !== undefined ? { useOrder: this.state.useOrder } : {}),
-          ...(this.state.controlnetStrength !== undefined
-            ? { controlnetStrength: this.state.controlnetStrength }
-            : {}),
-          ...(this.state.preferBrownian !== undefined ? { preferBrownian: this.state.preferBrownian } : {}),
-          ...(this.state.cfgSchedEligibility
-            ? { cfgSchedEligibility: this.state.cfgSchedEligibility }
-            : {}),
-          ...(this.state.deliberateEulerAncestralBug !== undefined
-            ? { deliberateEulerAncestralBug: this.state.deliberateEulerAncestralBug }
-            : {}),
-          ...(this.state.explikeFineDetail !== undefined
-            ? { explikeFineDetail: this.state.explikeFineDetail }
-            : {}),
-          ...(this.state.minimizeSigmaInf !== undefined
-            ? { minimizeSigmaInf: this.state.minimizeSigmaInf }
-            : {}),
-          ...(this.state.uncondPerVibe !== undefined ? { uncondPerVibe: this.state.uncondPerVibe } : {}),
-          ...(this.state.wonkyVibeCorrelation !== undefined
-            ? { wonkyVibeCorrelation: this.state.wonkyVibeCorrelation }
-            : {}),
-        },
+        params: this.buildImageParams(),
       };
       profile = { ...image, ...legacyApiKey } as ImageProfile;
     } else {
@@ -1582,6 +1792,12 @@ function initState(
     base.imagePrompt = p.prompt;
     base.negativePrompt = p.negativePrompt;
     base.useOrder = p.useOrder;
+    base.useCoords = p.useCoords;
+    base.legacyUc = p.legacyUc;
+    base.qualityBoost = p.qualityBoost;
+    base.tagHintQt = p.tagHintQt;
+    base.tagHintUcPreset = p.tagHintUcPreset;
+    base.straightAlpha = p.straightAlpha;
     base.controlnetStrength = p.controlnetStrength;
     base.preferBrownian = p.preferBrownian;
     base.cfgSchedEligibility = p.cfgSchedEligibility;

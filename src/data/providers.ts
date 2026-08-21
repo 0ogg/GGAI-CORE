@@ -120,13 +120,15 @@ export const BUILTIN_PROVIDERS: Provider[] = [
     modelsEndpoint: "/models",
     modelsResponsePath: "data",
     imageBaseUrl: "https://image.novelai.net",
-    imageModelId: "nai-diffusion-4-5-full",
+    imageModelId: "nai-diffusion-5-full",
     isOpenAICompatible: false,
     requiresServer: false,
     capabilities: ["completion", "image"],
     // 이미지 모델은 공식 목록 엔드포인트가 없어서 하드코딩 fallback.
     // V4+ 전용 (v4_prompt/v4_negative_prompt 구조 사용). V3 이하는 body 포맷이 달라 제외.
     staticModels: [
+      { id: "nai-diffusion-5-full", name: "NAI Diffusion 5 Full" },
+      { id: "nai-diffusion-5-curated", name: "NAI Diffusion 5 Curated" },
       { id: "nai-diffusion-4-5-full", name: "NAI Diffusion 4.5 Full" },
       { id: "nai-diffusion-4-5-curated", name: "NAI Diffusion 4.5 Curated" },
       { id: "nai-diffusion-4-full", name: "NAI Diffusion 4 Full" },

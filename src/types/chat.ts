@@ -1,5 +1,7 @@
 // ─── Chat 요청/응답/이벤트 (설계 문서 §2.3) ───
 
+import type { NaiCharCaption } from "./profile.ts";
+
 export interface ToolCall {
   id: string;
   name: string;
@@ -81,6 +83,13 @@ export interface ImageRequest {
   prompt: string;
   /** 런타임 UC 재지정. 프로필 negativePrompt 기본값보다 우선 적용됨. */
   negativePrompt?: string;
+  /**
+   * 캐릭터별 프롬프트. 지정 시 프로필의 charCaptions 를 대체한다(병합 아님).
+   * 프로필 UI는 없고 외부 플러그인용 경로다.
+   */
+  charCaptions?: NaiCharCaption[];
+  /** 캐릭터별 네거티브. 지정 시 프로필의 negativeCharCaptions 를 대체한다. */
+  negativeCharCaptions?: NaiCharCaption[];
   size?: string;
   n?: number;
   paramsOverride?: Record<string, unknown>;

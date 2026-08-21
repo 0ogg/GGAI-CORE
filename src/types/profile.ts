@@ -106,10 +106,22 @@ export interface TextProfile extends ModelProfileBase {
   allowedParams?: AllowedParams;
 }
 
-// NovelAI v4.5 기준 이미지 생성 파라미터.
+/**
+ * v4_prompt.caption.char_captions 한 항목.
+ * NAI 공식 형식 그대로: 캐릭터별 프롬프트 + (선택) 배치 좌표.
+ * centers 가 하나라도 있으면 요청 시 use_coords 가 자동으로 true 가 된다.
+ */
+export interface NaiCharCaption {
+  char_caption: string;
+  centers?: Array<{ x: number; y: number }>;
+}
+
+// NovelAI v4.5 / v5 기준 이미지 생성 파라미터.
 // 공식 body 구조: { input, model, action: "generate", parameters: {...} }
 // v3 전용(sm, sm_dyn, ucPreset, qualityToggle, legacy, action)은 제거.
-// v4.5 핵심: v4_prompt / v4_negative_prompt 객체 구조로 전송.
+// v4.5 핵심: v4_prompt / v4_negative_prompt 객체 구조로 전송 (v5도 동일 키 유지).
+// v5 신규: straight_alpha. (eta / negative_momentum / r 이 들어있는
+// extra_passthrough_testing 은 웹 클라이언트 내부용이라 API가 거부한다.)
 export interface ImageProfile extends ModelProfileBase {
   kind: "image";
   provider: "novelai";
@@ -140,6 +152,32 @@ export interface ImageProfile extends ModelProfileBase {
     negativePrompt?: string;
     // ── v4 prompt 플래그 ──
     useOrder?: boolean;
+    useCoords?: boolean;
+    legacyUc?: boolean;
+    /**
+     * 캐릭터별 프롬프트(v4_prompt.caption.char_captions).
+     * 현재 프로필 UI는 없고, 외부 플러그인이 ImageRequest.charCaptions 로 넘기거나
+     * 프로필 params 를 직접 써서 채우는 용도로만 존재한다.
+     */
+    charCaptions?: NaiCharCaption[];
+    /** 캐릭터별 네거티브(v4_negative_prompt.caption.char_captions). */
+    negativeCharCaptions?: NaiCharCaption[];
+    // ── 프리셋 토글 (NAI 웹UI의 Quality Tags / UC Preset 대응) ──
+    // 주의: 이 토글들은 서버가 기본 태그를 덧붙이게 한다. NAI 이미지 임포트 시에는
+    // 그 태그가 이미 프롬프트/UC 텍스트에 포함돼 들어오므로 임포트 대상에서 제외된다.
+    /** quality_boost. 기본 false */
+    qualityBoost?: boolean;
+    /** tag_hint_qt. 품질 태그 힌트 인덱스 */
+    tagHintQt?: number;
+    /** tag_hint_uc_preset. UC 프리셋 인덱스 */
+    tagHintUcPreset?: number;
+    // ── v5 신규 ──
+    /**
+     * straight_alpha. v5 모델에서, 값을 설정한 경우에만 전송한다.
+     * 서버가 parameters 를 화이트리스트로 검증해서 허용되지 않은 키는 400이 나므로
+     * 미설정 시에는 키 자체를 넣지 않는다.
+     */
+    straightAlpha?: boolean;
     // ── 고급 ──
     controlnetStrength?: number;
     preferBrownian?: boolean;

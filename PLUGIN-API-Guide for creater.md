@@ -361,6 +361,30 @@ const result = await api.image({
 > **주의**: `paramsOverride`에 `negative_prompt`를 직접 넣으면 NAI API의 `v4_negative_prompt` 구조체는 갱신되지 않습니다.  
 > **UC 재지정은 반드시 `negativePrompt` 필드를 사용하세요.**
 
+### 캐릭터별 프롬프트 (멀티 캐릭터)
+
+`v4_prompt.caption.char_captions` 에 대응합니다. 프로필 설정 UI는 없고 플러그인 전용 경로입니다.
+요청에 넘기면 프로필의 `charCaptions` 를 **대체**합니다(병합하지 않음).
+
+```typescript
+const result = await api.image({
+  profileId: "nai-image-uuid",
+  prompt: "2girls, cafe, sitting",
+  charCaptions: [
+    { char_caption: "1girl, red hair, blue dress", centers: [{ x: 0.3, y: 0.5 }] },
+    { char_caption: "1girl, blonde hair, glasses", centers: [{ x: 0.7, y: 0.5 }] },
+  ],
+  negativeCharCaptions: [
+    { char_caption: "hat" },
+    { char_caption: "hat" },
+  ],
+});
+```
+
+`centers` 가 하나라도 있으면 `use_coords` 가 자동으로 `true` 가 됩니다.
+좌표 없이 순서만 쓰려면 `centers` 를 생략하세요(`use_order` 는 기본 ON).
+프로필 설정에서 `use_coords` 를 명시적으로 켜거나 끄면 그 값이 자동 판단보다 우선합니다.
+
 ### 해상도 / 샘플링 등 그 외 파라미터 재지정
 
 자주 바뀌지 않는 파라미터는 `paramsOverride`로 전달합니다.  
@@ -674,8 +698,15 @@ interface ImageRequest {
   negativePrompt?: string;          // UC 런타임 재지정. 프로필 기본값보다 우선 적용
   size?: string;
   n?: number;                       // 생성할 이미지 장 수 (기본 1)
+  charCaptions?: NaiCharCaption[];  // 캐릭터별 프롬프트. 프로필 값을 대체(병합 아님)
+  negativeCharCaptions?: NaiCharCaption[]; // 캐릭터별 네거티브
   paramsOverride?: Record<string, unknown>; // NAI parameters snake_case 필드
   signal?: AbortSignal;
+}
+
+interface NaiCharCaption {
+  char_caption: string;
+  centers?: Array<{ x: number; y: number }>;  // 0.0~1.0 정규화 좌표
 }
 ```
 

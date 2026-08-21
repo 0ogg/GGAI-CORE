@@ -3,11 +3,16 @@
 // ImageProfile.params 로 매핑 가능한 형태로 정규화한다.
 //
 // - 공홈(웹) 다운로드본과 API 응답본은 청크 배치가 다를 수 있으나
-//   "Comment" 안의 파라미터 필드 스키마는 동일하다(v4/v4.5 기준).
+//   "Comment" 안의 파라미터 필드 스키마는 동일하다(v4/v4.5/v5 기준).
+// - v5에서 추가된 필드: model_name, extra_passthrough_testing(eta/negative_momentum/r),
+//   straight_alpha, quality_boost, tag_hint_*, director_reference_*, version,
+//   extra_passthrough_testing(웹 클라이언트 내부용 — API는 이 키를 거부한다).
 // - "Comment" 는 보통 비압축 tEXt 로 기록되지만, 압축(zTXt/iTXt) 케이스도 처리한다.
 
 /** ImageProfile.params + 프롬프트로 그대로 채울 수 있는 정규화 결과. */
 export interface NaiImportedParams {
+  /** model_name 에서 추론한 프로필용 모델 ID. 판별 실패 시 undefined(기존 모델 유지). */
+  model?: string;
   prompt?: string;
   negativePrompt?: string;
   width?: number;
@@ -26,6 +31,9 @@ export interface NaiImportedParams {
   dynamicThresholdingPercentile?: number;
   dynamicThresholdingMimicScale?: number;
   useOrder?: boolean;
+  useCoords?: boolean;
+  legacyUc?: boolean;
+  straightAlpha?: boolean;
   controlnetStrength?: number;
   preferBrownian?: boolean;
   cfgSchedEligibility?: string;
@@ -131,8 +139,25 @@ export async function parseNovelAiImage(bytes: Uint8Array): Promise<NaiImportedP
   return mapComment(comment);
 }
 
+/**
+ * Comment 의 model_name("NovelAI Diffusion V5" 등)을 프로필 모델 ID로 변환.
+ * 알 수 없는 이름이면 undefined → 임포트 시 기존 모델을 건드리지 않는다.
+ */
+function mapModelName(name: unknown): string | undefined {
+  if (typeof name !== "string") return undefined;
+  const n = name.toLowerCase();
+  const curated = n.includes("curated");
+  if (n.includes("v5")) return curated ? "nai-diffusion-5-curated" : "nai-diffusion-5-full";
+  if (n.includes("v4.5")) return curated ? "nai-diffusion-4-5-curated" : "nai-diffusion-4-5-full";
+  if (n.includes("v4")) return curated ? "nai-diffusion-4-curated-preview" : "nai-diffusion-4-full";
+  return undefined;
+}
+
 function mapComment(c: Record<string, unknown>): NaiImportedParams {
   const out: NaiImportedParams = {};
+
+  // ── 모델 (v5 신규 필드) ──
+  out.model = mapModelName(c["model_name"]);
 
   // ── 프롬프트 (v4 구조 우선, 없으면 루트 필드) ──
   const v4p = asObj(c["v4_prompt"]);
@@ -140,6 +165,10 @@ function mapComment(c: Record<string, unknown>): NaiImportedParams {
   out.prompt = basePrompt ?? asStr(c["prompt"]);
   const useOrder = deepGet(v4p, ["use_order"]);
   if (typeof useOrder === "boolean") out.useOrder = useOrder;
+  const useCoords = deepGet(v4p, ["use_coords"]);
+  if (typeof useCoords === "boolean") out.useCoords = useCoords;
+  const legacyUc = deepGet(v4p, ["legacy_uc"]);
+  if (typeof legacyUc === "boolean") out.legacyUc = legacyUc;
 
   const v4n = asObj(c["v4_negative_prompt"]);
   const baseNeg = asStr(deepGet(v4n, ["caption", "base_caption"]));
@@ -175,6 +204,19 @@ function mapComment(c: Record<string, unknown>): NaiImportedParams {
   assignBool(out, "minimizeSigmaInf", c["minimize_sigma_inf"]);
   assignBool(out, "uncondPerVibe", c["uncond_per_vibe"]);
   assignBool(out, "wonkyVibeCorrelation", c["wonky_vibe_correlation"]);
+  assignBool(out, "straightAlpha", c["straight_alpha"]);
+
+  // ── 의도적으로 가져오지 않는 필드 ──
+  // quality_boost / tag_hint_qt / tag_hint_uc_preset:
+  //   NAI 웹UI의 "품질 태그 자동 추가" / "UC 프리셋" 토글이다. 켜져 있던 이미지라도
+  //   그 프리셋이 만들어낸 태그는 이미 base_caption / uc 텍스트에 그대로 박혀서 들어온다.
+  //   여기서 토글까지 켜면 같은 태그가 두 번 붙으므로 무시한다.
+  // director_reference_* / reference_*_multiple:
+  //   Vibe Transfer·Director 참조 이미지가 있어야 의미가 있어 메타데이터만으로 재현 불가.
+  // upscale / stream / signed_hash / request_type: 생성 파라미터가 아님.
+  // extra_passthrough_testing(eta / negative_momentum / r 등): 웹 클라이언트 내부 필드.
+  //   /ai/generate-image 가 "extra_passthrough_testing is not allowed" 로 거부하므로
+  //   가져와도 재전송할 수단이 없다.
 
   return out;
 }

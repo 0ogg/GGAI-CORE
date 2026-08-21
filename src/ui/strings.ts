@@ -173,6 +173,13 @@ const STRINGS = {
     section_main_prompt: "Main Prompt",
     desc_main_prompt:
       "메인 프롬프트(v4_prompt.base_caption). 요청에 prompt가 비어 있을 때 fallback으로 사용됩니다.",
+    btn_test_generate: "테스트 생성",
+    btn_test_generating: "생성 중…",
+    desc_test_generate:
+      "저장하지 않은 현재 설정 그대로 1장 생성해 아래에 보여줍니다. 시드가 고정돼 있다면 원본과 완전히 같은 그림이 나와야 조건이 일치하는 것입니다.",
+    notice_test_no_seed:
+      "시드가 비어 있어 매번 다른 그림이 나옵니다. 원본과 비교하려면 시드를 고정하세요.",
+    notice_test_failed: "테스트 생성 실패: {error}",
     btn_import_nai: "NovelAI 이미지에서 가져오기",
     desc_import_nai:
       "NovelAI가 생성한 PNG를 불러와 프롬프트/파라미터를 자동으로 채웁니다.",
@@ -183,7 +190,13 @@ const STRINGS = {
     desc_negative_prompt:
       "v4_negative_prompt.base_caption 및 루트 uc 둘 다에 적용. 비워두면 공란.",
     desc_use_order: "캐릭터 프롬프트 순서 강제. 기본 ON",
+    section_presets: "프리셋 토글",
+    desc_presets:
+      "서버가 기본 태그를 자동으로 덧붙이게 하는 옵션입니다. NAI 이미지에서 가져오기는 이 값을 건드리지 않습니다 — 프리셋이 만든 태그가 이미 프롬프트/UC 텍스트에 포함돼 들어오기 때문입니다.",
     section_vibe_transfer: "Vibe Transfer",
+    section_v5: "V5 전용",
+    desc_v5:
+      "V5 모델(nai-diffusion-5-*)에서 값을 설정했을 때만 전송됩니다. 서버가 허용되지 않은 파라미터를 400으로 거부하기 때문에, 비워두면 요청에 키 자체가 들어가지 않습니다.",
     section_advanced_image: "고급",
     desc_prefer_brownian: "기본 ON",
     desc_uncond_per_vibe: "기본 ON",
@@ -225,6 +238,14 @@ const STRINGS = {
       "멀티 캐릭터 프롬프트에서 캐릭터 등장 순서를 강제합니다. 기본 ON.",
     tooltip_legacy_uc:
       "V3 이하 방식의 네거티브 프롬프트 파싱을 사용합니다. V4의 새 파서가 마음에 들지 않을 때 활성화하세요.",
+    tooltip_quality_boost:
+      "품질 향상 태그(masterpiece, best quality 등)를 서버가 자동으로 앞에 붙입니다. 메인 프롬프트에 이미 품질 태그를 직접 써 뒀다면 꺼 두세요.",
+    tooltip_tag_hint_qt:
+      "품질 태그 힌트 인덱스입니다. NAI 웹UI가 어떤 품질 프리셋을 썼는지 서버에 알려주는 값으로, 비워두면 전송하지 않습니다.",
+    tooltip_tag_hint_uc_preset:
+      "UC 프리셋 인덱스입니다(웹UI의 Heavy/Light/Human Focus 등). 인덱스 의미는 모델 세대마다 달라지므로, 원하는 UC 태그는 직접 negative prompt에 쓰는 편이 안전합니다. 비워두면 전송하지 않습니다.",
+    tooltip_straight_alpha:
+      "알파 채널을 미리 곱하지 않은(straight) 형태로 출력합니다. 투명 배경 생성 시에만 영향을 줍니다. 기본 ON.",
     tooltip_uncond_per_vibe:
       "Vibe Transfer 사용 시 각 Vibe마다 개별적으로 네거티브(Unconditional) 연산을 수행합니다. true면 Vibe 간 간섭이 줄어듭니다. 기본 ON.",
     tooltip_wonky_vibe:
@@ -455,6 +476,13 @@ const STRINGS = {
     section_main_prompt: "Main Prompt",
     desc_main_prompt:
       "Main prompt (v4_prompt.base_caption). Used as fallback when the request has an empty prompt.",
+    btn_test_generate: "Test generate",
+    btn_test_generating: "Generating…",
+    desc_test_generate:
+      "Generates one image from the current unsaved settings and shows it below. With a fixed seed, a matching setup must reproduce the original exactly.",
+    notice_test_no_seed:
+      "Seed is empty, so every run differs. Fix the seed to compare against the original.",
+    notice_test_failed: "Test generation failed: {error}",
     btn_import_nai: "Import from NovelAI image",
     desc_import_nai:
       "Load a NovelAI-generated PNG to auto-fill prompt/parameters.",
@@ -465,7 +493,13 @@ const STRINGS = {
     desc_negative_prompt:
       "Applied to both v4_negative_prompt.base_caption and root uc. Leave empty for blank.",
     desc_use_order: "Force character prompt order. Default ON",
+    section_presets: "Preset Toggles",
+    desc_presets:
+      "Options that let the server append default tags for you. Importing from a NovelAI image never touches these — the tags a preset produced are already baked into the imported prompt/UC text.",
     section_vibe_transfer: "Vibe Transfer",
+    section_v5: "V5 Only",
+    desc_v5:
+      "Sent only for V5 models (nai-diffusion-5-*), and only when you set a value. The server rejects unrecognized parameters with a 400, so leaving this empty omits the key entirely.",
     section_advanced_image: "Advanced",
     desc_prefer_brownian: "Default ON",
     desc_uncond_per_vibe: "Default ON",
@@ -507,6 +541,14 @@ const STRINGS = {
       "Forces character appearance order in multi-character prompts. Default ON.",
     tooltip_legacy_uc:
       "Uses the old (V3-style) negative prompt parsing. Enable if you prefer it over V4's new parser.",
+    tooltip_quality_boost:
+      "Lets the server prepend quality tags (masterpiece, best quality, …). Turn it off if your main prompt already spells out quality tags.",
+    tooltip_tag_hint_qt:
+      "Quality tag hint index — tells the server which quality preset the web UI used. Left empty, it is not sent.",
+    tooltip_tag_hint_uc_preset:
+      "UC preset index (the web UI's Heavy/Light/Human Focus, …). The index meaning shifts between model generations, so writing the UC tags yourself is safer. Left empty, it is not sent.",
+    tooltip_straight_alpha:
+      "Outputs a straight (non-premultiplied) alpha channel. Only affects transparent-background generation. Default ON.",
     tooltip_uncond_per_vibe:
       "Performs separate negative (unconditional) computation per Vibe during Vibe Transfer. Reduces interference between multiple Vibes. Default ON.",
     tooltip_wonky_vibe:

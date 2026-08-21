@@ -91,10 +91,20 @@ export class NovelAIAdapter implements ProviderAdapter {
         : basePrompt || reqPrompt;
     const uc = request.negativePrompt ?? p.negativePrompt ?? "";
     const useOrder = p.useOrder ?? true;
-    // use_coords는 char_captions에 좌표가 포함된 경우 자동으로 true가 됨 (현재 항상 false)
-    const useCoords = false;
+    const legacyUc = p.legacyUc ?? false;
 
-    // v4.5 기준 parameters 객체 — 샘플 페이로드 기반 기본값.
+    // 캐릭터별 프롬프트. 요청이 주면 프로필 값을 대체한다(병합 아님).
+    const charCaptions = request.charCaptions ?? p.charCaptions ?? [];
+    const negCharCaptions = request.negativeCharCaptions ?? p.negativeCharCaptions ?? [];
+    // use_coords는 좌표가 실제로 있을 때만 의미가 있다. 명시값이 없으면 자동 판단.
+    const useCoords =
+      p.useCoords ?? charCaptions.some((c) => (c.centers?.length ?? 0) > 0);
+
+    // v5 전용 필드는 v4.5 이하로 보내면 400이 난다. 모델 ID로 판별해 게이트한다.
+    // 주의: "nai-diffusion-4-5-full" 에도 "-5-" 가 들어가므로 세대 번호를 정확히 잡는다.
+    const isV5 = /nai-diffusion-5(-|$)/.test(imageProfile.model ?? "");
+
+    // v4.5 / v5 공통 parameters 객체 — 샘플 페이로드 기반 기본값.
     const parameters: Record<string, unknown> = {
       // 해상도
       width: p.width ?? 832,
@@ -126,6 +136,16 @@ export class NovelAIAdapter implements ProviderAdapter {
       minimize_sigma_inf: p.minimizeSigmaInf ?? false,
       uncond_per_vibe: p.uncondPerVibe ?? true,
       wonky_vibe_correlation: p.wonkyVibeCorrelation ?? true,
+      // 프리셋 토글 (서버가 기본 태그를 덧붙임). 설정한 경우에만 전송.
+      ...(p.qualityBoost !== undefined ? { quality_boost: p.qualityBoost } : {}),
+      ...(p.tagHintQt !== undefined ? { tag_hint_qt: p.tagHintQt } : {}),
+      ...(p.tagHintUcPreset !== undefined ? { tag_hint_uc_preset: p.tagHintUcPreset } : {}),
+      // v5 전용. 서버가 parameters 를 화이트리스트로 검증하므로(허용되지 않은 키는 400),
+      // v5 모델이면서 사용자가 명시적으로 값을 설정한 경우에만 붙인다.
+      ...(isV5 && p.straightAlpha !== undefined ? { straight_alpha: p.straightAlpha } : {}),
+      // extra_passthrough_testing(eta / negative_momentum / r)은 전송하지 않는다.
+      // 웹 클라이언트 내부용 필드라 /ai/generate-image 가
+      // "extra_passthrough_testing is not allowed" 로 거부한다.
       // 하드코딩 defaults
       legacy_v3_extend: false,
       lora_unet_weights: null,
@@ -135,16 +155,16 @@ export class NovelAIAdapter implements ProviderAdapter {
       // Prompts
       negative_prompt: uc,
       v4_prompt: {
-        caption: { base_caption: prompt, char_captions: [] },
+        caption: { base_caption: prompt, char_captions: charCaptions },
         use_coords: useCoords,
         use_order: useOrder,
-        legacy_uc: false,
+        legacy_uc: legacyUc,
       },
       v4_negative_prompt: {
-        caption: { base_caption: uc, char_captions: [] },
+        caption: { base_caption: uc, char_captions: negCharCaptions },
         use_coords: false,
         use_order: false,
-        legacy_uc: false,
+        legacy_uc: legacyUc,
       },
     };
     Object.assign(parameters, request.paramsOverride ?? {});
