@@ -93,6 +93,22 @@ export interface ImageRequest {
   size?: string;
   n?: number;
   paramsOverride?: Record<string, unknown>;
+  /**
+   * 이 요청에서만 사용할 모델 ID. 생략 시 프로필의 model.
+   * v5 전용 필드(straight_alpha 등)의 게이트도 이 값으로 판정한다.
+   *
+   * 자격증명(API 키)은 프로필에서 가져오되 모델만 요청마다 바꾸고 싶을 때 쓴다.
+   * 프로필 하나로 여러 모델을 돌리는 생성기 UI가 대표적인 경우다.
+   */
+  modelOverride?: string;
+  /**
+   * 프로필의 params.prompt / params.negativePrompt 를 어떻게 다룰지.
+   * - "append" (기본, 기존 동작): `${프로필 prompt}, ${요청 prompt}` 로 이어붙인다
+   * - "replace": 프로필 값을 무시하고 요청 값만 사용한다
+   *
+   * 프롬프트 전체를 호출자가 직접 관리하는 경우 "replace" 를 쓴다.
+   */
+  promptMode?: "append" | "replace";
   signal?: AbortSignal;
   /** "생성 중" 토스트에 표시할 기능 이름. @see ChatRequest.label */
   label?: string;

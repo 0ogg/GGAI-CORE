@@ -32,6 +32,13 @@ export interface ModelProfileBase {
   authScheme?: "x-api-key" | "bearer";
   apiKeyRef: string;          // 설계상은 참조키, 실구현에서는 secrets map의 id로 사용
   model: string;
+  /**
+   * 이 프로필을 만든 외부 플러그인 ID (api.createProfile 경유).
+   * 사용자가 코어 설정 UI에서 직접 만든 프로필에는 없다.
+   * - 설정 화면에서 "어느 플러그인이 만들었는지" 표시
+   * - api.deleteProfile 은 이 값이 일치할 때만 삭제를 허용한다
+   */
+  createdBy?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -167,10 +174,16 @@ export interface ImageProfile extends ModelProfileBase {
     // 그 태그가 이미 프롬프트/UC 텍스트에 포함돼 들어오므로 임포트 대상에서 제외된다.
     /** quality_boost. 기본 false */
     qualityBoost?: boolean;
-    /** tag_hint_qt. 품질 태그 힌트 인덱스 */
+    /** tag_hint_qt. 품질 태그 힌트 인덱스 (공홈 "Quality Tags" 드롭다운. 1 = Standard) */
     tagHintQt?: number;
-    /** tag_hint_uc_preset. UC 프리셋 인덱스 */
+    /** tag_hint_uc_preset. UC 프리셋 인덱스 (공홈 "UC Preset" 드롭다운. 4 = Human Focus) */
     tagHintUcPreset?: number;
+    /**
+     * tag_hint_transparent_background. 투명 배경용 태그 힌트.
+     * 공홈 페이로드에 존재하는 필드로, straight_alpha(Transparent BG)와 짝을 이룬다.
+     * 관측된 값이 null 뿐이라 의미/범위는 미확인 — 설정한 경우에만 전송한다.
+     */
+    tagHintTransparentBackground?: number;
     // ── v5 신규 ──
     /**
      * straight_alpha. v5 모델에서, 값을 설정한 경우에만 전송한다.

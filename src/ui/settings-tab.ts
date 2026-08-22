@@ -113,9 +113,16 @@ export class GGAISettingsTab extends PluginSettingTab {
     const isDefault = (profile.kind === "chat" || profile.kind === "text" || profile.kind === "image")
       && !!(profile as { isDefault?: boolean }).isDefault;
 
+    // 외부 플러그인이 api.createProfile로 만든 프로필은 출처를 표시한다.
+    // 사용자가 "이건 내가 만든 게 아닌데?" 하고 헷갈리지 않게 하기 위함.
+    const createdBy = (profile as { createdBy?: string }).createdBy;
+    const desc = createdBy
+      ? `${profile.provider} · ${profile.model} · 🔌 ${createdBy}`
+      : `${profile.provider} · ${profile.model}`;
+
     const setting = new Setting(el)
       .setName(isDefault ? `★ ${profile.name}` : profile.name)
-      .setDesc(`${profile.provider} · ${profile.model}`);
+      .setDesc(desc);
 
     if (isDefault) {
       setting.settingEl.style.border = "2px solid var(--interactive-accent)";
@@ -140,6 +147,9 @@ export class GGAISettingsTab extends PluginSettingTab {
           createdAt: Date.now(),
           updatedAt: Date.now(),
         } as GGAIModelProfile;
+        // 사용자가 손으로 만든 복제본이므로 원본의 플러그인 소유권은 물려주지 않는다.
+        // (남겨두면 그 플러그인이 api.deleteProfile로 이 복제본까지 지울 수 있다)
+        delete (clone as { createdBy?: string }).createdBy;
         await this.plugin.profileStore.add(clone);
         this.display();
       })

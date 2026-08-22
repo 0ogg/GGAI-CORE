@@ -81,15 +81,19 @@ export class NovelAIAdapter implements ProviderAdapter {
       (imageProfile.baseUrl?.replace(/\/+$/, "") || NAI_IMAGE_BASE) +
       "/ai/generate-image";
 
-    // 프로필에 등록된 메인 프롬프트(품질 태그 등)를 앞에, 요청 prompt(장면 프롬프트)를
-    // 뒤에 이어붙인다. 한쪽만 있으면 그것만 사용.
-    const basePrompt = (p.prompt ?? "").trim();
+    // promptMode: "replace" 면 프로필의 메인 프롬프트/UC를 무시하고 요청 값만 쓴다.
+    // 기본("append")은 프로필 메인 프롬프트(품질 태그 등)를 앞에, 요청 prompt(장면
+    // 프롬프트)를 뒤에 이어붙인다. 한쪽만 있으면 그것만 사용.
+    const replaceMode = request.promptMode === "replace";
+    const basePrompt = replaceMode ? "" : (p.prompt ?? "").trim();
     const reqPrompt = (request.prompt ?? "").trim();
     const prompt =
       basePrompt && reqPrompt
         ? `${basePrompt}, ${reqPrompt}`
         : basePrompt || reqPrompt;
-    const uc = request.negativePrompt ?? p.negativePrompt ?? "";
+    const uc = replaceMode
+      ? (request.negativePrompt ?? "")
+      : (request.negativePrompt ?? p.negativePrompt ?? "");
     const useOrder = p.useOrder ?? true;
     const legacyUc = p.legacyUc ?? false;
 
@@ -100,9 +104,13 @@ export class NovelAIAdapter implements ProviderAdapter {
     const useCoords =
       p.useCoords ?? charCaptions.some((c) => (c.centers?.length ?? 0) > 0);
 
+    // 요청이 modelOverride를 주면 그 모델로 보낸다(자격증명만 프로필에서 빌리는 경우).
+    const model = request.modelOverride ?? profile.model;
+
     // v5 전용 필드는 v4.5 이하로 보내면 400이 난다. 모델 ID로 판별해 게이트한다.
     // 주의: "nai-diffusion-4-5-full" 에도 "-5-" 가 들어가므로 세대 번호를 정확히 잡는다.
-    const isV5 = /nai-diffusion-5(-|$)/.test(imageProfile.model ?? "");
+    // 게이트 기준은 실제로 전송할 모델(= modelOverride 반영본)이어야 한다.
+    const isV5 = /nai-diffusion-5(-|$)/.test(model ?? "");
 
     // v4.5 / v5 공통 parameters 객체 — 샘플 페이로드 기반 기본값.
     const parameters: Record<string, unknown> = {
@@ -140,6 +148,9 @@ export class NovelAIAdapter implements ProviderAdapter {
       ...(p.qualityBoost !== undefined ? { quality_boost: p.qualityBoost } : {}),
       ...(p.tagHintQt !== undefined ? { tag_hint_qt: p.tagHintQt } : {}),
       ...(p.tagHintUcPreset !== undefined ? { tag_hint_uc_preset: p.tagHintUcPreset } : {}),
+      ...(p.tagHintTransparentBackground !== undefined
+        ? { tag_hint_transparent_background: p.tagHintTransparentBackground }
+        : {}),
       // v5 전용. 서버가 parameters 를 화이트리스트로 검증하므로(허용되지 않은 키는 400),
       // v5 모델이면서 사용자가 명시적으로 값을 설정한 경우에만 붙인다.
       ...(isV5 && p.straightAlpha !== undefined ? { straight_alpha: p.straightAlpha } : {}),
@@ -171,7 +182,7 @@ export class NovelAIAdapter implements ProviderAdapter {
 
     const body = {
       input: prompt,
-      model: profile.model,
+      model,
       action: "generate",
       parameters,
     };

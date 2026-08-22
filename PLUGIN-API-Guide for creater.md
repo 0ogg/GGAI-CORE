@@ -9,6 +9,7 @@
 
 1. [시작하기 — API 얻는 법](#1-시작하기--api-얻는-법)
 2. [프로필 목록 조회](#2-프로필-목록-조회)
+2.5 [프로필 만들기·고치기·지우기](#25-프로필-만들기--고치기--지우기-v060)
 3. [채팅 — 가장 기본적인 AI 호출](#3-채팅--가장-기본적인-ai-호출)
 4. [스트리밍 채팅 — 실시간으로 글자 받기](#4-스트리밍-채팅--실시간으로-글자-받기)
 5. [텍스트 생성 — generate() 통합 메서드](#5-텍스트-생성--generate-통합-메서드)
@@ -82,6 +83,51 @@ if (profile) {
 | `"text"` | 텍스트 이어쓰기 (NovelAI 전용) |
 | `"image"` | 이미지 생성 (NovelAI 전용) |
 | `"voice"` | 음성 합성 (ElevenLabs 전용) |
+
+---
+
+## 2.5 프로필 만들기 · 고치기 · 지우기 (v0.6.0+)
+
+플러그인이 프로필을 직접 만들 수 있습니다. **API 키는 절대 다루지 않습니다** — 대신 기존 프로필의 자격증명을 `credentialFrom` 으로 **물려받습니다**.
+
+```typescript
+// 자격증명을 빌려올 NovelAI 프로필 하나 고르기 (kind 는 무관 — 같은 계정 키면 됨)
+const nai = api.listProfiles().find((p) => p.provider === "novelai");
+if (!nai) return;
+
+const newId = await api.createProfile("my-plugin-id", {
+  name: "수채화 스타일",
+  kind: "image",              // 현재는 "image" 만 지원
+  credentialFrom: nai.id,     // ← 여기서 apiKeyRef 를 물려받는다
+  model: "nai-diffusion-5-full",
+  params: { steps: 28, scale: 5.5, sampler: "k_euler_ancestral", width: 832, height: 1216 },
+});
+if (!newId) {
+  // 실패: credentialFrom 프로필이 없거나 provider 가 novelai 가 아님
+}
+```
+
+### 수정 / 삭제
+
+```typescript
+// name / model / params / isDefault 만 바꿀 수 있다.
+// kind · provider · apiKeyRef 는 외부에서 변경 불가.
+const ok = await api.updateProfile("my-plugin-id", newId, {
+  params: { steps: 32 },
+});
+
+// 삭제는 자기 플러그인이 만든 프로필만 가능하다.
+// 사용자가 코어 설정에서 직접 만든 프로필은 보호된다 (false 반환).
+const removed = await api.deleteProfile("my-plugin-id", newId);
+```
+
+### 알아둘 점
+
+- 만들어진 프로필에는 `createdBy: "<pluginId>"` 가 기록되고, 코어 설정 화면의 프로필 목록에 `🔌 <pluginId>` 로 표시됩니다. 사용자가 "이건 뭐지?" 하지 않도록 하기 위한 것입니다.
+- `deleteProfile` 은 `createdBy` 가 일치할 때만 성공합니다. **사용자 프로필을 실수로 지울 수 없습니다.**
+- `updateProfile` 은 사용자가 만든 프로필도 수정할 수 있습니다 — 플러그인 UI 의 "덮어쓰기"는 사용자의 명시적 행동이기 때문입니다. 그래도 되돌릴 수 없는 변경이므로 확인 UI 를 두는 것을 권합니다.
+- 세 메서드 모두 완료 후 `profiles-changed` 이벤트를 발생시킵니다(§11).
+- 사용자가 프로필을 **복제**하면 `createdBy` 는 복사되지 않습니다(복제본은 사용자 소유).
 
 ---
 
@@ -360,6 +406,41 @@ const result = await api.image({
 
 > **주의**: `paramsOverride`에 `negative_prompt`를 직접 넣으면 NAI API의 `v4_negative_prompt` 구조체는 갱신되지 않습니다.  
 > **UC 재지정은 반드시 `negativePrompt` 필드를 사용하세요.**
+
+### 모델만 따로 지정하기 — `modelOverride` (v0.6.0+)
+
+프로필에서는 **API 정보(자격증명)만** 가져오고 모델은 요청마다 다르게 하고 싶을 때 씁니다.
+이미지 생성기처럼 "계정 하나로 여러 모델을 돌리는" UI 에 적합합니다.
+
+```typescript
+const result = await api.image({
+  profileId: "nai-image-uuid",           // 자격증명·기본 파라미터 출처
+  modelOverride: "nai-diffusion-4-5-full", // 이 요청만 4.5 로
+  prompt: "1girl, garden",
+});
+```
+
+- `modelOverride` 를 생략하면 기존처럼 프로필의 `model` 이 쓰입니다.
+- v5 전용 파라미터(`straight_alpha`)의 게이트도 **`modelOverride` 반영본**을 기준으로 판정합니다. 즉 v4.5 프로필에 `modelOverride: "nai-diffusion-5-full"` 을 주면 v5 필드가 정상적으로 전송됩니다.
+
+### 프롬프트를 통째로 내가 관리하기 — `promptMode` (v0.6.0+)
+
+기본 동작(`"append"`)은 프로필의 `params.prompt` 를 요청 프롬프트 **앞에** 이어붙입니다.
+프롬프트 전체를 플러그인이 직접 조립하는 경우에는 그게 방해가 되므로 `"replace"` 를 씁니다.
+
+```typescript
+const result = await api.image({
+  profileId: "nai-image-uuid",
+  promptMode: "replace",     // 프로필의 prompt / negativePrompt 를 무시
+  prompt: "내가 만든 전체 프롬프트",
+  negativePrompt: "내가 만든 전체 UC",
+});
+```
+
+| promptMode | prompt | negativePrompt |
+|---|---|---|
+| `"append"` (기본) | `프로필.prompt` + `, ` + `요청.prompt` | `요청.negativePrompt` ?? `프로필.negativePrompt` ?? `""` |
+| `"replace"` | `요청.prompt` 만 | `요청.negativePrompt` ?? `""` |
 
 ### 캐릭터별 프롬프트 (멀티 캐릭터)
 
@@ -649,9 +730,14 @@ onunload() {
 interface GGAIApi {
   version: string;
 
-  // 프로필
+  // 프로필 (읽기)
   listProfiles(kind?: "chat" | "text" | "image" | "voice"): PublicProfile[];
   getProfile(id: string): PublicProfile | null;
+
+  // 프로필 (쓰기, v0.6.0+) — API 키는 credentialFrom 으로 물려받는다
+  createProfile(pluginId: string, input: CreateProfileInput): Promise<string | null>;
+  updateProfile(pluginId: string, id: string, patch: UpdateProfilePatch): Promise<boolean>;
+  deleteProfile(pluginId: string, id: string): Promise<boolean>;
 
   // 생성
   generate(req: GenerateRequest): Promise<GenerateResponse>; // chat/text 통합
@@ -701,7 +787,25 @@ interface ImageRequest {
   charCaptions?: NaiCharCaption[];  // 캐릭터별 프롬프트. 프로필 값을 대체(병합 아님)
   negativeCharCaptions?: NaiCharCaption[]; // 캐릭터별 네거티브
   paramsOverride?: Record<string, unknown>; // NAI parameters snake_case 필드
+  modelOverride?: string;           // v0.6.0+ 이 요청만 다른 모델로
+  promptMode?: "append" | "replace"; // v0.6.0+ 프로필 프롬프트 병합 방식
   signal?: AbortSignal;
+}
+
+interface CreateProfileInput {
+  name: string;
+  kind: "image";                    // 현재는 image 만
+  credentialFrom: string;           // 자격증명을 물려받을 기존 프로필 ID
+  model: string;
+  params?: Record<string, unknown>;
+  isDefault?: boolean;
+}
+
+interface UpdateProfilePatch {
+  name?: string;
+  model?: string;
+  params?: Record<string, unknown>;
+  isDefault?: boolean;
 }
 
 interface NaiCharCaption {
