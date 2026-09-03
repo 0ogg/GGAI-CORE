@@ -82,14 +82,15 @@ export class NovelAIAdapter implements ProviderAdapter {
       "/ai/generate-image";
 
     // promptMode: "replace" 면 프로필의 메인 프롬프트/UC를 무시하고 요청 값만 쓴다.
-    // 기본("append")은 프로필 메인 프롬프트(품질 태그 등)를 앞에, 요청 prompt(장면
-    // 프롬프트)를 뒤에 이어붙인다. 한쪽만 있으면 그것만 사용.
+    // 기본("append")은 요청 prompt(장면 프롬프트)를 앞에, 프로필 메인 프롬프트
+    // (품질 태그·작가 태그 등)를 뒤에 이어붙인다 — NAI 는 앞에 온 태그를 더 세게
+    // 반영하므로 그 장면을 규정하는 쪽이 앞이다. 한쪽만 있으면 그것만 사용.
     const replaceMode = request.promptMode === "replace";
     const basePrompt = replaceMode ? "" : (p.prompt ?? "").trim();
     const reqPrompt = (request.prompt ?? "").trim();
     const prompt =
       basePrompt && reqPrompt
-        ? `${basePrompt}, ${reqPrompt}`
+        ? `${reqPrompt}, ${basePrompt}`
         : basePrompt || reqPrompt;
     const uc = replaceMode
       ? (request.negativePrompt ?? "")

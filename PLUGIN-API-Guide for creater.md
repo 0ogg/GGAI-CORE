@@ -425,7 +425,9 @@ const result = await api.image({
 
 ### 프롬프트를 통째로 내가 관리하기 — `promptMode` (v0.6.0+)
 
-기본 동작(`"append"`)은 프로필의 `params.prompt` 를 요청 프롬프트 **앞에** 이어붙입니다.
+기본 동작(`"append"`)은 프로필의 `params.prompt` 를 요청 프롬프트 **뒤에** 이어붙입니다
+(0.6.2 부터. 그 전에는 앞이었습니다 — NAI 는 앞쪽 태그를 더 세게 반영하므로 장면을 규정하는
+요청 프롬프트가 앞으로 갑니다).
 프롬프트 전체를 플러그인이 직접 조립하는 경우에는 그게 방해가 되므로 `"replace"` 를 씁니다.
 
 ```typescript
@@ -439,7 +441,7 @@ const result = await api.image({
 
 | promptMode | prompt | negativePrompt |
 |---|---|---|
-| `"append"` (기본) | `프로필.prompt` + `, ` + `요청.prompt` | `요청.negativePrompt` ?? `프로필.negativePrompt` ?? `""` |
+| `"append"` (기본) | `요청.prompt` + `, ` + `프로필.prompt` | `요청.negativePrompt` ?? `프로필.negativePrompt` ?? `""` |
 | `"replace"` | `요청.prompt` 만 | `요청.negativePrompt` ?? `""` |
 
 ### 캐릭터별 프롬프트 (멀티 캐릭터)
