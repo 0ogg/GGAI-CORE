@@ -98,11 +98,33 @@ export class NovelAIAdapter implements ProviderAdapter {
     const legacyUc = p.legacyUc ?? false;
 
     // 캐릭터별 프롬프트. 요청이 주면 프로필 값을 대체한다(병합 아님).
-    const charCaptions = request.charCaptions ?? p.charCaptions ?? [];
-    const negCharCaptions = request.negativeCharCaptions ?? p.negativeCharCaptions ?? [];
-    // use_coords는 좌표가 실제로 있을 때만 의미가 있다. 명시값이 없으면 자동 판단.
+    const reqCharCaptions = request.charCaptions ?? p.charCaptions ?? [];
+    const reqNegCharCaptions =
+      request.negativeCharCaptions ?? p.negativeCharCaptions ?? [];
+    // use_coords는 좌표가 실제로 있을 때만 의미가 있다. 명시값이 없으면 자동 판단 —
+    // 판단 기준은 "호출자가 준 좌표"다(아래 기본 좌표 보정은 세지 않는다).
     const useCoords =
-      p.useCoords ?? charCaptions.some((c) => (c.centers?.length ?? 0) > 0);
+      p.useCoords ?? reqCharCaptions.some((c) => (c.centers?.length ?? 0) > 0);
+    // 공식 클라이언트 payload 기준 보정 (없으면 서버가 500):
+    //  - char_caption 마다 centers 가 있다. 좌표를 안 쓸 때의 기본값은 0.5/0.5.
+    //  - v4_negative_prompt 의 char_captions 는 길이·좌표가 positive 와 같고,
+    //    캐릭터별 UC 가 없으면 빈 문자열로 자리만 채운다.
+    // 기본 좌표는 인원수만큼 가로로 고르게 벌린다(1명이면 정중앙). use_coords 가
+    // 꺼져 있으면 서버가 무시하지만, 프로필에서 켰을 때 한 점에 겹치지 않게.
+    const charCaptions = reqCharCaptions.map((c, i) => ({
+      char_caption: c.char_caption,
+      centers: c.centers?.length
+        ? c.centers
+        : [{ x: (i + 1) / (reqCharCaptions.length + 1), y: 0.5 }],
+    }));
+    const negCharCaptions = charCaptions.length
+      ? charCaptions.map((c, i) => ({
+          char_caption: reqNegCharCaptions[i]?.char_caption ?? "",
+          centers: reqNegCharCaptions[i]?.centers?.length
+            ? reqNegCharCaptions[i].centers!
+            : c.centers,
+        }))
+      : reqNegCharCaptions;
 
     // 요청이 modelOverride를 주면 그 모델로 보낸다(자격증명만 프로필에서 빌리는 경우).
     const model = request.modelOverride ?? profile.model;
