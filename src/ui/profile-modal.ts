@@ -21,6 +21,7 @@ import {
 } from "../data/provider-params.ts";
 import type { Provider, ModelInfo } from "../data/providers.ts";
 import { makeT, type Lang } from "./strings.ts";
+import { hasLegacyOllamaKeyRef, normalizeOpenAIBaseUrl, resolveProfileApiKey } from "../util/ollama.ts";
 
 // ── NAI image size presets ──
 const NAI_SIZE_PRESETS: { key: string; label: string; w: number; h: number }[] = [
@@ -777,7 +778,9 @@ export class ProfileModal extends Modal {
       name: this.state.name.trim() || model,
       kind: "image",
       provider: "novelai",
-      baseUrl: this.state.baseUrl.trim() || undefined,
+      baseUrl: (this.state.provider === "openai-compatible"
+        ? normalizeOpenAIBaseUrl(this.state.baseUrl)
+        : this.state.baseUrl.trim()) || undefined,
       apiKeyRef,
       model,
       createdAt: this.original?.createdAt ?? Date.now(),
@@ -1728,11 +1731,10 @@ function initState(
     provider: existing.provider,
     baseUrl: existing.baseUrl ?? "",
     bearerAuth: existing.authScheme === "bearer",
-    apiKeyRef: existing.apiKeyRef,
-    apiKey:
-      plugin.secretsVault.get(existing.apiKeyRef) ??
-      (existing as unknown as { apiKey?: string }).apiKey ??
-      "",
+    // On save, move the old automatic shared slot to Ollama's own slot.
+    // Explicit custom references retain their shared-key semantics.
+    apiKeyRef: hasLegacyOllamaKeyRef(existing) ? "ollama-default" : existing.apiKeyRef,
+    apiKey: resolveProfileApiKey(existing, plugin.secretsVault.get(existing.apiKeyRef)),
     model: existing.model,
     isDefault: !!(existing as { isDefault?: boolean }).isDefault,
     streamingEnabled: false,

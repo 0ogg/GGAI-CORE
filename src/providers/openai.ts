@@ -2,6 +2,7 @@
 // OpenAI-compatible 프로바이더 (OpenRouter, DeepSeek, z.ai, Ollama 등) 포함
 
 import { requestUrl } from "obsidian";
+import { normalizeOpenAIBaseUrl } from "../util/ollama.ts";
 import { requestUrlAbortable } from "../util/request.ts";
 import type { ProviderAdapter, ResolvedCall } from "./base.ts";
 import type {
@@ -271,7 +272,7 @@ export class OpenAIAdapter implements ProviderAdapter {
 // ── 공용 ──
 
 function resolveBaseUrl(profile: GGAIModelProfile): string {
-  return (profile.baseUrl ?? "https://api.openai.com/v1").replace(/\/+$/, "");
+  return normalizeOpenAIBaseUrl(profile.baseUrl ?? "https://api.openai.com/v1");
 }
 
 function authHeaders(apiKey: string): Record<string, string> {

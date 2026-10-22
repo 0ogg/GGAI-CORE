@@ -17,6 +17,7 @@ import type {
 import type { ChatProfile, GGAIModelProfile, TextProfile } from "../types/profile.ts";
 import type { ProfileStore } from "../storage/profile-store.ts";
 import type { SecretsVault } from "../storage/secrets-vault.ts";
+import { resolveProfileApiKey } from "../util/ollama.ts";
 import type { ProviderRegistry } from "../providers/index.ts";
 import type { ResolvedCall, RequestLogEvent } from "../providers/base.ts";
 import { gateProfile, gateParamsOverride } from "../util/allowed-params.ts";
@@ -268,8 +269,7 @@ export class GenerationService {
     }
     // apiKeyRef가 vault에 있으면 우선, 없으면 profile의 apiKey 필드(레거시) 사용
     const vaultKey = this.secrets.get(profile.apiKeyRef);
-    const embedded = (profile as unknown as { apiKey?: string }).apiKey;
-    const apiKey = vaultKey ?? embedded ?? "";
+    const apiKey = resolveProfileApiKey(profile, vaultKey);
     return { profile, apiKey };
   }
 

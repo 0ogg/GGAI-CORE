@@ -1,4 +1,5 @@
 import { requestUrl } from "obsidian";
+import { normalizeOpenAIBaseUrl } from "../util/ollama.ts";
 import { Provider, ModelInfo } from "../data/providers.ts";
 
 /**
@@ -51,7 +52,8 @@ function buildModelsUrl(
   if (pageToken) {
     params.push(`pageToken=${encodeURIComponent(pageToken)}`);
   }
-  const url = provider.baseUrl + provider.modelsEndpoint;
+  const baseUrl = provider.isOpenAICompatible ? normalizeOpenAIBaseUrl(provider.baseUrl) : provider.baseUrl;
+  const url = baseUrl + provider.modelsEndpoint;
   return params.length > 0 ? `${url}?${params.join("&")}` : url;
 }
 

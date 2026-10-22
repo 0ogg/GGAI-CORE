@@ -1,6 +1,8 @@
 // ─── 제공자별 샘플링 파라미터 지원 여부 ───
 // UI에서 제공자 선택 시 allowedParams 체크박스를 자동 설정하는 데 사용.
 
+import { isOllamaUrl } from "../util/ollama.ts";
+
 export interface ParamSupport {
   topP: boolean;
   topK: boolean;
@@ -44,6 +46,7 @@ const COMPAT_SUPPORT: Record<CompatService, ParamSupport> = {
 };
 
 export function detectCompatService(baseUrl: string, model: string = ""): CompatService {
+  if (isOllamaUrl(baseUrl)) return "ollama";
   const url = baseUrl.toLowerCase();
   const mdl = model.toLowerCase();
 

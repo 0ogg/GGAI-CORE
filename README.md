@@ -56,6 +56,10 @@
 
 ## 2. 지원 AI 서비스
 
+Ollama의 OpenAI 호환 Base URL은 클라우드 `https://ollama.com/v1`, 로컬 `http://localhost:11434/v1`입니다. 공식 클라우드 주소와 로컬 기본 포트(11434)의 루트 주소에는 `/v1`을 자동으로 붙입니다. 명시한 경로와 다른 서비스 주소(z.ai의 `/v4` 등)는 변경하지 않습니다. 모델 목록·연결 테스트·생성에 같은 보정이 적용됩니다.
+
+Ollama의 기본 키 참조는 `ollama-default`로 분리됩니다. 구버전에서 `openai-compatible-default`를 공유하던 Ollama 프로필은 자체 저장 키가 있으면 우선 사용하고, 편집 후 저장하면 Ollama 전용 참조로 옮깁니다. 사용자가 지정한 다른 키 참조는 유지합니다. 자체 저장 키까지 없거나 잘못된 경우에는 올바른 키를 다시 입력하고 저장해야 합니다.
+
 | 프로바이더 | 종류 | 기능 |
 |---|---|---|
 | **Anthropic** | Chat | Claude 3 / Claude 4 계열 (Opus, Sonnet, Haiku) |
