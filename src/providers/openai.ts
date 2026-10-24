@@ -2,7 +2,7 @@
 // OpenAI-compatible 프로바이더 (OpenRouter, DeepSeek, z.ai, Ollama 등) 포함
 
 import { requestUrl } from "obsidian";
-import { normalizeOpenAIBaseUrl } from "../util/ollama.ts";
+import { normalizeOpenAIBaseUrl, ollamaRequestHeaders } from "../util/ollama.ts";
 import { requestUrlAbortable } from "../util/request.ts";
 import type { ProviderAdapter, ResolvedCall } from "./base.ts";
 import type {
@@ -39,7 +39,7 @@ export class OpenAIAdapter implements ProviderAdapter {
     const res = await requestUrlAbortable({
       url,
       method: "POST",
-      headers: authHeaders(call.apiKey),
+      headers: authHeaders(call.apiKey, url),
       body: JSON.stringify(body),
       throw: false,
     }, call.signal);
@@ -75,7 +75,7 @@ export class OpenAIAdapter implements ProviderAdapter {
     try {
       res = await fetch(url, {
         method: "POST",
-        headers: authHeaders(call.apiKey),
+        headers: authHeaders(call.apiKey, url),
         body: JSON.stringify(body),
         signal: call.signal,
       });
@@ -239,7 +239,7 @@ export class OpenAIAdapter implements ProviderAdapter {
     const res = await requestUrlAbortable({
       url,
       method: "POST",
-      headers: authHeaders(apiKey),
+      headers: authHeaders(apiKey, url),
       body: JSON.stringify(body),
       throw: false,
     }, call.signal);
@@ -258,7 +258,7 @@ export class OpenAIAdapter implements ProviderAdapter {
       const res = await requestUrl({
         url,
         method: "GET",
-        headers: authHeaders(apiKey),
+        headers: authHeaders(apiKey, url),
         throw: false,
       });
       if (res.status >= 200 && res.status < 300) return { ok: true };
@@ -275,8 +275,8 @@ function resolveBaseUrl(profile: GGAIModelProfile): string {
   return normalizeOpenAIBaseUrl(profile.baseUrl ?? "https://api.openai.com/v1");
 }
 
-function authHeaders(apiKey: string): Record<string, string> {
-  const h: Record<string, string> = { "content-type": "application/json" };
+function authHeaders(apiKey: string, url: string): Record<string, string> {
+  const h: Record<string, string> = { "content-type": "application/json", ...ollamaRequestHeaders(url) };
   if (apiKey) h["Authorization"] = `Bearer ${apiKey}`;
   return h;
 }

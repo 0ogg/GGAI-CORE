@@ -1,5 +1,5 @@
 import { requestUrl } from "obsidian";
-import { normalizeOpenAIBaseUrl } from "../util/ollama.ts";
+import { normalizeOpenAIBaseUrl, ollamaRequestHeaders } from "../util/ollama.ts";
 import { Provider, ModelInfo } from "../data/providers.ts";
 
 /**
@@ -72,7 +72,7 @@ function buildHeaders(
     Object.assign(headers, provider.extraHeaders);
   }
 
-  return headers;
+  return { ...headers, ...ollamaRequestHeaders(provider.baseUrl) };
 }
 
 function parseModelsResponse(

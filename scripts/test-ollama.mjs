@@ -40,6 +40,10 @@ try {
     ["https://ollama.com?x=1", "https://ollama.com?x=1"],
   ]) assert.equal(m.normalizeOpenAIBaseUrl(input), expected);
   assert.equal(m.detectCompatService("https://ollama.com", "deepseek-v3"), "ollama");
+  assert.equal(m.ollamaRequestHeaders("https://ollama.com/v1")["User-Agent"], "GGAI-Core");
+  for (const url of ["https://api.z.ai/api/paas/v4", "http://localhost:11434/v1", "https://ollama.com.example.org/v1", "invalid"]) {
+    assert.deepEqual(m.ollamaRequestHeaders(url), {});
+  }
   const legacy = { provider: "openai-compatible", baseUrl: "https://ollama.com", apiKeyRef: "openai-compatible-default", apiKey: "own-key" };
   assert.equal(m.resolveProfileApiKey(legacy, "other-service-key"), "own-key");
   assert.equal(m.resolveProfileApiKey({ ...legacy, apiKey: undefined }, "stored-key"), "stored-key");
@@ -49,6 +53,7 @@ try {
   const requests = [];
   globalThis.mockRequest = async request => {
     requests.push(request);
+    assert.equal(request.headers["User-Agent"], "GGAI-Core");
     return { status: 200, json: { data: [{ id: "model" }], choices: [{ message: { content: "ok" } }] } };
   };
   const adapter = new m.OpenAIAdapter("openai-compatible");

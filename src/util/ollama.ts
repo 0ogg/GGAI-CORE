@@ -21,6 +21,17 @@ export function normalizeOpenAIBaseUrl(value: string): string {
 
 type KeyProfile = { provider: string; baseUrl?: string; apiKeyRef: string; apiKey?: string };
 
+/** Ollama Cloud rejects Android's default Dalvik User-Agent before API authentication. */
+export function ollamaRequestHeaders(value: string): Record<string, string> {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol === "https:" && url.hostname === "ollama.com") {
+      return { "User-Agent": "GGAI-Core" };
+    }
+  } catch { /* Invalid URLs are reported by the transport. */ }
+  return {};
+}
+
 export function hasLegacyOllamaKeyRef(profile: KeyProfile): boolean {
   return profile.provider === "openai-compatible" && isOllamaUrl(profile.baseUrl ?? "") &&
     profile.apiKeyRef === "openai-compatible-default";
