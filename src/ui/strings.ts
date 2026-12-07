@@ -147,9 +147,11 @@ const STRINGS = {
     desc_streaming: "켜면 chat() 호출도 내부에서 토큰 단위 스트림 방식으로 처리",
     setting_thinking_disabled: "사고 비활성화",
     desc_thinking_disabled:
-      "사고 모델의 thinking/reasoning을 끕니다. 서비스별로 올바른 파라미터로 변환되어 전송됩니다 (Anthropic: thinking=disabled · Google: thinkingBudget=0 · OpenAI·호환: 감지된 서비스별 방식)",
+      "사고 모델의 thinking/reasoning을 끕니다. 서비스별로 올바른 파라미터로 변환되어 전송됩니다 (Anthropic: thinking=disabled · Google: Gemini 2.5 이하는 thinkingBudget=0, Gemini 3 이상은 끌 수 없어 최저 단계 · OpenAI·호환: 감지된 서비스별 방식)",
     desc_reasoning_effort:
       "감지된 서비스가 지원하는 추론 레벨만 표시됩니다. BaseURL/모델 변경 후에는 '파라미터 자동 감지'를 다시 실행하세요.",
+    desc_reasoning_effort_gemini:
+      "이 모델이 지원하는 추론 단계만 표시됩니다. (없음)이면 모델 기본값을 씁니다. 추론에 쓰인 토큰도 max tokens에 포함되므로, 단계가 높은데 max tokens가 작으면 본문이 비어 올 수 있습니다. 모델 이름을 직접 고쳤다면 저장 후 다시 열어야 목록이 바뀝니다.",
     desc_thinking_disable_unsupported:
       "⚠ 이 서비스는 추론 끄기를 지원하지 않습니다. 켜면 지원되는 최저 레벨로 대체하거나 파라미터를 생략합니다.",
 
@@ -450,9 +452,11 @@ const STRINGS = {
     desc_streaming: "When enabled, chat() calls are processed as token-level streams internally",
     setting_thinking_disabled: "Disable thinking",
     desc_thinking_disabled:
-      "Turns off thinking/reasoning for reasoning models. Translated to the correct parameter per service (Anthropic: thinking=disabled · Google: thinkingBudget=0 · OpenAI & compatible: per detected service)",
+      "Turns off thinking/reasoning for reasoning models. Translated to the correct parameter per service (Anthropic: thinking=disabled · Google: thinkingBudget=0 on Gemini 2.5 and earlier, lowest level on Gemini 3+ where thinking cannot be turned off · OpenAI & compatible: per detected service)",
     desc_reasoning_effort:
       "Only levels supported by the detected service are shown. Re-run 'Auto-detect parameters' after changing BaseURL/model.",
+    desc_reasoning_effort_gemini:
+      "Only the thinking levels this model supports are shown. (none) uses the model default. Thinking tokens count toward max tokens, so a high level with a small max tokens can return an empty reply. If you typed a different model name, save and reopen to refresh the list.",
     desc_thinking_disable_unsupported:
       "⚠ This service does not support disabling reasoning. When on, the lowest supported level is used instead, or the parameter is omitted.",
 

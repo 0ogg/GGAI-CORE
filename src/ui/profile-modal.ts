@@ -646,11 +646,14 @@ export class ProfileModal extends Modal {
     }
     // 추론 제어: 감지된 서비스의 유효 레벨만 노출 (DeepSeek: low~xhigh, OpenAI: minimal~high 등)
     const reasoning = getReasoningSupport(this.state.provider, this.state.baseUrl, this.state.model);
+    const isGemini = this.state.provider === "google" || this.state.provider === "vertex";
     if (reasoning.efforts.length) {
       const svcName =
         this.state.provider === "openai-compatible"
           ? compatServiceLabel(detectCompatService(this.state.baseUrl, this.state.model))
-          : "OpenAI";
+          : isGemini
+            ? "Gemini"
+            : "OpenAI";
       this.tip(
         new Setting(el)
           .setName(`reasoning effort (${svcName})`)
@@ -662,13 +665,13 @@ export class ProfileModal extends Modal {
             d.setValue(reasoning.efforts.includes(cur as (typeof reasoning.efforts)[number]) ? cur : "")
               .onChange((v) => (this.state.reasoningEffort = (v || undefined) as typeof this.state.reasoningEffort));
           }),
-        L("desc_reasoning_effort")
+        isGemini ? L("desc_reasoning_effort_gemini") : L("desc_reasoning_effort")
       );
     }
 
     const thinkingUnsupported =
       !reasoning.canDisable &&
-      (this.state.provider === "openai" || this.state.provider === "openai-compatible");
+      (this.state.provider === "openai" || this.state.provider === "openai-compatible" || isGemini);
     const thinkingSetting = this.tip(
       new Setting(el)
         .setName(L("setting_thinking_disabled"))

@@ -97,7 +97,10 @@ interface ChatProfile extends ModelProfileBase {
 // thinkingDisabled = true 일 때의 provider별 전송:
 //   anthropic        → thinking: { type: "disabled" }  (thinkingBudget보다 우선)
 //   openai / 호환    → reasoning_effort: "minimal"
-//   google           → generationConfig.thinkingConfig.thinkingBudget = 0
+//   google / vertex  → Gemini 2.5 이하: generationConfig.thinkingConfig.thinkingBudget = 0
+//                      Gemini 3 이상: 끌 수 없어 지원되는 최저 thinkingLevel
+// reasoningEffort (google / vertex, Gemini 3 이상) → generationConfig.thinkingConfig.thinkingLevel
+//   모델별 지원 단계는 data/provider-params.ts. thinkingLevel과 thinkingBudget은 함께 보내지 않는다.
 
 // NovelAI 전용 text completion 프로필
 interface TextProfile extends ModelProfileBase {
@@ -481,12 +484,14 @@ interface ResolvedCall<TReq> {
 
 | 개념 | Anthropic | OpenAI | Google |
 |---|---|---|---|
-| system | 최상위 `system` 필드 | `messages[0].role='system'` | `systemInstruction` |
+| system | 최상위 `system` 필드 | `messages[0].role='system'` | 앞쪽 연속 system → `systemInstruction`, 그 뒤 system → 제자리 user 턴 |
 | 이미지 | `content[].type='image'` (base64) | `content[].type='image_url'` | `inlineData` |
 | 스트리밍 | SSE `content_block_delta` 등 다종 | SSE `delta.content` / `delta.tool_calls` | SSE candidates |
 | tool 정의 | `input_schema` | `function.parameters` | `functionDeclarations[].parameters` |
 | tool call | `content[].type='tool_use'` | `tool_calls[]` | `functionCall` |
 | tool result | `content[].type='tool_result'` | `role='tool'` + `tool_call_id` | `functionResponse` |
+
+> **Gemini의 system 자리** — 맨 앞에 연속으로 놓인 system만 `systemInstruction`으로 보내고, 대화 중간·끝에 나오는 system은 놓인 자리 그대로 user 턴으로 보낸다(연속된 같은 역할 턴은 빈 줄로 이어 한 턴으로 합침). SillyTavern `convertGooglePrompt`와 같은 규칙이다. 다른 점: `systemInstruction`은 메시지별 part로 나누지 않고 한 part로 잇고, 도구 호출·결과 턴은 합치지 않는다. Anthropic은 위치와 무관하게 모든 system을 최상위 `system`으로 모은다.
 
 **스트리밍 구현 참고 (Anthropic 어댑터, src/providers/anthropic.ts):**
 - 비스트리밍 `chat()`은 `chatStream()`을 소비해 합성 (`streamingEnabled` 여부와 무관하게 어댑터 내부 구현)
@@ -621,7 +626,7 @@ export function countTokens(input: CountTokensInput, opts?: CountTokensOptions):
 |---|---|
 | anthropic | thinkingBudget (extended thinking budget) + 사고 비활성화 → `thinking:{type:"disabled"}` |
 | openai | reasoningEffort (minimal/low/medium/high) + 사고 비활성화 → `reasoning_effort:"minimal"` |
-| google | 사고 비활성화 → `thinkingConfig.thinkingBudget=0` |
+| google / vertex | reasoningEffort (Gemini 3 이상, 모델이 지원하는 단계만 표시) → `thinkingConfig.thinkingLevel` + 사고 비활성화 → 2.5 이하 `thinkingConfig.thinkingBudget=0`, 3 이상 최저 단계 |
 | openai-compatible | baseUrl **필수**. 사고 비활성화 → `reasoning_effort:"minimal"` (서버가 무시할 수도 있음) |
 | novelai (text) | NAI text 파라미터 |
 | novelai (image) | 해상도/샘플링/UC 등 NAI v4.5 파라미터 |

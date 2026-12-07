@@ -202,15 +202,63 @@ export interface GeminiTranslated {
   }>;
 }
 
+type GeminiContent = GeminiTranslated["contents"][number];
+type GeminiPart = GeminiContent["parts"][number];
+
+const isGeminiToolPart = (p: GeminiPart) => "functionCall" in p || "functionResponse" in p;
+
+/**
+ * contents 끝에 턴을 붙인다. 바로 앞 턴과 역할이 같으면 한 턴으로 합친다
+ * (앞 턴의 마지막 텍스트와 새 턴의 첫 텍스트는 빈 줄 하나로 잇고, 나머지 part는 순서대로 뒤에 붙인다).
+ * 도구 호출·도구 결과가 든 턴은 합치지 않고 원래 턴 경계를 유지한다.
+ */
+function pushGeminiContent(contents: GeminiContent[], next: GeminiContent): void {
+  const prev = contents[contents.length - 1];
+  if (
+    !prev ||
+    prev.role !== next.role ||
+    prev.parts.some(isGeminiToolPart) ||
+    next.parts.some(isGeminiToolPart)
+  ) {
+    contents.push(next);
+    return;
+  }
+  const [first, ...rest] = next.parts;
+  const last = prev.parts[prev.parts.length - 1];
+  if (first && last && "text" in first && "text" in last) last.text += "\n\n" + first.text;
+  else if (first) prev.parts.push(first);
+  prev.parts.push(...rest);
+}
+
+/**
+ * 공용 메시지 → Gemini 요청 모양.
+ *
+ * system 메시지의 자리는 SillyTavern `convertGooglePrompt`(src/prompt-converters.js)와 같다:
+ *  - 맨 앞에 연속으로 놓인 system만 `systemInstruction`으로 보낸다.
+ *    contents가 비지 않도록 마지막 메시지 하나는 system이어도 contents에 남긴다.
+ *  - 그 뒤(대화 중간·끝)의 system은 놓인 자리 그대로 user 턴으로 보낸다.
+ *    Gemini에는 대화 중간 system 역할이 없어서, 전부 systemInstruction으로 올리면
+ *    본문을 감싸는 태그·요약·작가 노트처럼 위치가 의미인 조각이 본문과 떨어진다.
+ *  - 연속된 같은 역할 턴은 한 턴으로 합친다.
+ *
+ * ST와 다른 점: systemInstruction은 메시지마다 part를 나누지 않고 빈 줄로 이은 한 part로 보낸다
+ * (이전부터의 Core 동작). 도구 호출·결과 턴은 합치지 않는다.
+ */
 export function translateForGemini(messages: GGAIChatMessage[]): GeminiTranslated {
   let systemText = "";
-  const contents: GeminiTranslated["contents"] = [];
+  const contents: GeminiContent[] = [];
+  const textOf = (m: GGAIChatMessage) =>
+    typeof m.content === "string" ? m.content : flattenBlocksToText(m.content);
 
-  for (const m of messages) {
+  let start = 0;
+  while (start < messages.length - 1 && messages[start].role === "system") {
+    systemText += (systemText ? "\n\n" : "") + textOf(messages[start]);
+    start++;
+  }
+
+  for (const m of messages.slice(start)) {
     if (m.role === "system") {
-      systemText +=
-        (systemText ? "\n\n" : "") +
-        (typeof m.content === "string" ? m.content : flattenBlocksToText(m.content));
+      pushGeminiContent(contents, { role: "user", parts: [{ text: textOf(m) }] });
       continue;
     }
     if (m.role === "tool") {
@@ -240,12 +288,12 @@ export function translateForGemini(messages: GGAIChatMessage[]): GeminiTranslate
           parts.push({ functionCall: { name: tc.name, args: tc.input } });
         }
       }
-      contents.push({ role: "model", parts: parts.length ? parts : [{ text: "" }] });
+      pushGeminiContent(contents, { role: "model", parts: parts.length ? parts : [{ text: "" }] });
       continue;
     }
     // user
     if (typeof m.content === "string") {
-      contents.push({ role: "user", parts: [{ text: m.content }] });
+      pushGeminiContent(contents, { role: "user", parts: [{ text: m.content }] });
     } else {
       const parts: GeminiTranslated["contents"][number]["parts"] = [];
       for (const b of m.content) {
@@ -259,7 +307,7 @@ export function translateForGemini(messages: GGAIChatMessage[]): GeminiTranslate
           parts.push({ text: `[image: ${b.source.url}]` });
         }
       }
-      contents.push({ role: "user", parts });
+      pushGeminiContent(contents, { role: "user", parts });
     }
   }
 

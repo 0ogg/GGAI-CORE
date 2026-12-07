@@ -111,9 +111,10 @@ export interface ReasoningSupport {
   efforts: ReasoningEffortLevel[];
   /** 추론 완전 끄기 지원 여부 (false면 끄기 요청 시 최저 레벨로 대체하거나 파라미터 생략) */
   canDisable: boolean;
-  /** thinkingDisabled=true일 때 body에 병합할 파라미터 (canDisable=true일 때만 사용) */
+  /** thinkingDisabled=true일 때 body에 병합할 파라미터 (canDisable=true일 때만 사용).
+   *  Gemini(google/vertex)는 body가 아니라 generationConfig에 병합한다. */
   disablePayload?: Record<string, unknown>;
-  /** effort 레벨을 body 파라미터로 변환 */
+  /** effort 레벨을 body 파라미터로 변환 (Gemini는 generationConfig 파라미터) */
   effortPayload?: (effort: ReasoningEffortLevel) => Record<string, unknown>;
 }
 
@@ -193,6 +194,39 @@ const REASONING_ZAI_GLM5: ReasoningSupport = {
   effortPayload: reasoningEffortParam,
 };
 
+// ─── Google Gemini (google / vertex 공용) ───
+// payload는 body 최상위가 아니라 `generationConfig`에 병합한다 (providers/google.ts buildGeminiBody).
+// 근거: Google AI 문서 "Thinking" (generateContent 탭, 2026-12 확인)
+//  - Gemini 3 이상은 thinkingLevel을 쓴다. 2.5 이하에 thinkingLevel을 보내면 오류.
+//  - Gemini 4 계열은 추론을 끌 수 없고, Gemini 3 Flash/Flash-Lite도 완전 끄기 없이 minimal이 최저.
+//  - thinkingLevel과 thinkingBudget을 한 요청에 함께 보내면 400 → 둘 중 하나만 만든다.
+const geminiThinkingLevel = (effort: ReasoningEffortLevel) => ({
+  thinkingConfig: { thinkingLevel: effort },
+});
+
+function geminiReasoningSupport(model: string): ReasoningSupport {
+  const m = model.toLowerCase();
+  const major = /gemini-(\d+)/.exec(m);
+  if (!major || Number(major[1]) < 3) {
+    // 2.5 이하·Gemini 외 모델: 단계 개념 없이 thinkingBudget=0으로 끄기만 (이전부터의 동작).
+    return {
+      efforts: [],
+      canDisable: true,
+      disablePayload: { thinkingConfig: { thinkingBudget: 0 } },
+    };
+  }
+  // 모델별 지원 단계 — 같은 문서의 모델 표(2026-12). 표에 없는 3 이상 모델은 4 계열 공통인 3단계로 둔다.
+  let efforts: ReasoningEffortLevel[];
+  if (/gemini-4-(neon|hydrogen)/.test(m)) efforts = ["low", "medium", "high", "xhigh"];
+  else if (/gemini-4/.test(m) || /gemini-3\.8-flash/.test(m)) efforts = ["low", "medium", "high"];
+  else if (/flash-lite-image/.test(m)) efforts = ["minimal", "high"];
+  else if (/flash/.test(m)) efforts = ["minimal", "low", "medium", "high"];
+  else if (/gemini-3-pro/.test(m)) efforts = ["low", "high"];
+  else efforts = ["low", "medium", "high"];
+  // 끄기 미지원 → thinkingDisabled는 buildReasoningParams가 최저 단계로 대체한다.
+  return { efforts, canDisable: false, effortPayload: geminiThinkingLevel };
+}
+
 /** 제공자 + (openai-compatible의 경우) baseUrl/model 기준 추론 제어 능력 반환 */
 export function getReasoningSupport(
   provider: string,
@@ -200,6 +234,7 @@ export function getReasoningSupport(
   model: string = ""
 ): ReasoningSupport {
   if (provider === "openai") return REASONING_OPENAI;
+  if (provider === "google" || provider === "vertex") return geminiReasoningSupport(model);
   if (provider === "openai-compatible") {
     const svc = detectCompatService(baseUrl, model);
     if (svc === "zai" && /glm-5/i.test(model)) return REASONING_ZAI_GLM5;

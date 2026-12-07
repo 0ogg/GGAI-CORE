@@ -79,7 +79,8 @@ export interface ChatProfile extends ModelProfileBase {
      *  - openai / openai-compatible: 감지된 서비스별 끄기 파라미터 전송
      *    (data/provider-params.ts ReasoningSupport 참조. 끄기 미지원 서비스는
      *     최저 레벨로 대체하거나 파라미터를 생략해 400을 방지)
-     *  - google: thinkingConfig.thinkingBudget = 0 전송
+     *  - google / vertex: Gemini 2.5 이하는 thinkingConfig.thinkingBudget = 0,
+     *    Gemini 3 이상은 끌 수 없어 지원되는 최저 thinkingLevel 전송
      */
     thinkingDisabled?: boolean;
   };

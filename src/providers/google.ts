@@ -8,6 +8,7 @@ import type { ChatRequest, ChatResponse, ChatEvent, ToolCall } from "../types/ch
 import type { ChatProfile, GGAIModelProfile } from "../types/profile.ts";
 import { translateForGemini, translateToolsForGemini } from "../util/translate.ts";
 import { parseSSE } from "../util/sse-parser.ts";
+import { getReasoningSupport, buildReasoningParams } from "../data/provider-params.ts";
 
 export class GoogleAdapter implements ProviderAdapter {
   kind = "google" as const;
@@ -188,8 +189,10 @@ export function buildGeminiBody(call: ResolvedCall<ChatRequest>) {
   const p = { ...(chatProfile.params ?? {}), ...(call.request.paramsOverride ?? {}) } as ChatProfile["params"];
   const translated = translateForGemini(call.request.messages);
 
-  const body: Record<string, unknown> = { contents: translated.contents };
+  // 요청 로그가 실제 읽히는 순서(앞쪽 지시문 → 대화)대로 보이도록 systemInstruction을 먼저 둔다.
+  const body: Record<string, unknown> = {};
   if (translated.systemInstruction) body.systemInstruction = translated.systemInstruction;
+  body.contents = translated.contents;
 
   const genConfig: Record<string, unknown> = {};
   if (p.temperature !== undefined) genConfig.temperature = p.temperature;
@@ -197,7 +200,14 @@ export function buildGeminiBody(call: ResolvedCall<ChatRequest>) {
   if (p.topK !== undefined) genConfig.topK = p.topK;
   if (p.maxTokens !== undefined) genConfig.maxOutputTokens = p.maxTokens;
   if (p.stopSequences?.length) genConfig.stopSequences = p.stopSequences;
-  if (p.thinkingDisabled) genConfig.thinkingConfig = { thinkingBudget: 0 };
+  // 추론 제어: 모델별 지원 단계표를 거쳐 thinkingConfig(thinkingLevel 또는 thinkingBudget 중 하나)로 변환.
+  if (p.thinkingDisabled || p.reasoningEffort) {
+    const support = getReasoningSupport(call.profile.provider, call.profile.baseUrl ?? "", call.profile.model);
+    Object.assign(
+      genConfig,
+      buildReasoningParams(support, { disabled: p.thinkingDisabled, effort: p.reasoningEffort })
+    );
+  }
   if (Object.keys(genConfig).length) body.generationConfig = genConfig;
 
   const tools = translateToolsForGemini(call.request.tools);
