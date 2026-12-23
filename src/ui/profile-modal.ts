@@ -191,6 +191,7 @@ export class ProfileModal extends Modal {
           .addOption("zai", "z.ai")
           .addOption("zaicoding", "z.ai Coding")
           .addOption("nanogpt", "NanoGPT")
+          .addOption("copilot", "GitHub Copilot")
           .addOption("openai-compatible", L("provider_openai_compatible"))
           .setValue(providerDropdownValue(this.state))
           .onChange((v) => {
@@ -264,7 +265,9 @@ export class ProfileModal extends Modal {
           t.inputEl.type = "password";
           t.setValue(this.state.apiKey).onChange((v) => (this.state.apiKey = v));
         }),
-        L("desc_api_key")
+        detectCompatService(this.state.baseUrl) === "copilot" && this.state.provider === "openai-compatible"
+          ? L("desc_api_key_copilot")
+          : L("desc_api_key")
       );
     }
 

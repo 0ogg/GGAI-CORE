@@ -1,6 +1,7 @@
 // ─── 제공자별 샘플링 파라미터 지원 여부 ───
 // UI에서 제공자 선택 시 allowedParams 체크박스를 자동 설정하는 데 사용.
 
+import { isCopilotUrl } from "../util/copilot.ts";
 import { isOllamaUrl } from "../util/ollama.ts";
 
 export interface ParamSupport {
@@ -30,6 +31,7 @@ export type CompatService =
   | "zai"
   | "openrouter"
   | "nanogpt"
+  | "copilot"
   | "unknown";
 
 const COMPAT_SUPPORT: Record<CompatService, ParamSupport> = {
@@ -42,11 +44,13 @@ const COMPAT_SUPPORT: Record<CompatService, ParamSupport> = {
   openrouter: { topP: true,  topK: false, minP: false },
   // 다양한 백엔드로 라우팅되는 프록시 — 어떤 모델이 붙을지 알 수 없어 보수적으로 topP만.
   nanogpt:    { topP: true,  topK: false, minP: false },
+  copilot:    { topP: true,  topK: false, minP: false },
   unknown:    { topP: true,  topK: false, minP: false },
 };
 
 export function detectCompatService(baseUrl: string, model: string = ""): CompatService {
   if (isOllamaUrl(baseUrl)) return "ollama";
+  if (isCopilotUrl(baseUrl)) return "copilot"; // 모델명 힌트보다 먼저 판정
   const url = baseUrl.toLowerCase();
   const mdl = model.toLowerCase();
 
@@ -169,6 +173,12 @@ const REASONING_COMPAT: Record<CompatService, ReasoningSupport> = {
   // 끄기 요청은 canDisable=false이므로 최저 레벨(low)로 대체된다 —
   // "minimal"/"none" 같은 값을 보내다 enum 검증 400을 받는 것을 방지.
   unknown: {
+    efforts: ["low", "medium", "high"],
+    canDisable: false,
+    effortPayload: reasoningEffortParam,
+  },
+  // Copilot: 모델마다 달라 공통 3레벨만 허용 (unknown과 동일).
+  copilot: {
     efforts: ["low", "medium", "high"],
     canDisable: false,
     effortPayload: reasoningEffortParam,
@@ -300,6 +310,7 @@ export function compatServiceLabel(svc: CompatService): string {
     zai:        "z.ai",
     openrouter: "OpenRouter",
     nanogpt:    "NanoGPT",
+    copilot:    "GitHub Copilot",
     unknown:    "unknown",
   };
   return labels[svc];
@@ -315,4 +326,5 @@ export const COMPAT_PRESET_BASE_URL: Record<string, string> = {
   zai:        "https://api.z.ai/api/paas/v4",
   zaicoding:  "https://api.z.ai/api/coding/paas/v4",
   nanogpt:    "https://nano-gpt.com/api/v1",
+  copilot:    "https://api.githubcopilot.com", // /v1 없음
 };

@@ -1,5 +1,6 @@
 import { requestUrl } from "obsidian";
 import { normalizeOpenAIBaseUrl, ollamaRequestHeaders } from "../util/ollama.ts";
+import { copilotRequestHeaders, isCopilotChatModel, isCopilotUrl } from "../util/copilot.ts";
 import { Provider, ModelInfo } from "../data/providers.ts";
 
 /**
@@ -22,11 +23,13 @@ export async function fetchModels(
   let pageToken: string | undefined;
   for (let page = 0; page < 20; page++) {
     const url = buildModelsUrl(provider, apiKey, pageToken);
-    const response = await requestUrl({ url, headers });
+    const response = await requestUrl({ url, headers, throw: false });
 
     if (response.status !== 200) {
+      // 서버가 알려준 거부 사유를 그대로 보여준다. HTML 오류 페이지 대비로 길이만 제한.
+      const detail = (response.text ?? "").trim().slice(0, 300);
       throw new Error(
-        `모델 목록 조회 실패 (${response.status}): ${provider.name}`
+        `모델 목록 조회 실패 (${response.status}): ${provider.name}${detail ? ` — ${detail}` : ""}`
       );
     }
 
@@ -72,7 +75,11 @@ function buildHeaders(
     Object.assign(headers, provider.extraHeaders);
   }
 
-  return { ...headers, ...ollamaRequestHeaders(provider.baseUrl) };
+  return {
+    ...headers,
+    ...ollamaRequestHeaders(provider.baseUrl),
+    ...copilotRequestHeaders(provider.baseUrl),
+  };
 }
 
 function parseModelsResponse(
@@ -92,6 +99,8 @@ function parseModelsResponse(
   if (!Array.isArray(models)) {
     return [];
   }
+
+  if (isCopilotUrl(provider.baseUrl)) models = models.filter(isCopilotChatModel);
 
   return models.map((m) => {
     // Gemini:     { name: "models/gemini-2.0-flash", displayName: "..." }

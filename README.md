@@ -67,7 +67,7 @@ Ollama의 기본 키 참조는 `ollama-default`로 분리됩니다. 구버전에
 | **Anthropic** | Chat | Claude 3 / Claude 4 계열 (Opus, Sonnet, Haiku) |
 | **OpenAI** | Chat | GPT-4o, GPT-4 Turbo, o-series (reasoning) |
 | **Google** | Chat | Gemini 2.0 / 2.5 계열 |
-| **OpenAI 호환** | Chat | Ollama, LM Studio, vLLM, LocalAI, DeepSeek, Kimi, Z.ai, OpenRouter, NanoGPT 등 로컬/프록시 (baseUrl·모델명으로 서비스 자동 감지 → 지원 샘플링 파라미터 자동 설정) |
+| **OpenAI 호환** | Chat | Ollama, LM Studio, vLLM, LocalAI, DeepSeek, Kimi, Z.ai, OpenRouter, NanoGPT, GitHub Copilot(비공식, fine-grained 토큰 필요) 등 로컬/프록시 (baseUrl·모델명으로 서비스 자동 감지 → 지원 샘플링 파라미터 자동 설정) |
 | **NovelAI** | Text + Image | 소설 텍스트 이어쓰기 + NAI v4.5 이미지 생성 |
 | **ElevenLabs** | Voice (TTS) | 고품질 다국어 음성 합성 |
 
@@ -969,7 +969,7 @@ interface GGAIApi {
 | `"anthropic"` | Anthropic (Claude) |
 | `"openai"` | OpenAI (GPT, o-series) |
 | `"google"` | Google (Gemini) |
-| `"openai-compatible"` | Ollama, LM Studio, vLLM, LocalAI, DeepSeek, Kimi, Z.ai, OpenRouter, NanoGPT 등 |
+| `"openai-compatible"` | Ollama, LM Studio, vLLM, LocalAI, DeepSeek, Kimi, Z.ai, OpenRouter, NanoGPT, GitHub Copilot(비공식, fine-grained 토큰 필요) 등 |
 | `"novelai"` | NovelAI (text + image) |
 | `"elevenlabs"` | ElevenLabs (TTS) |
 

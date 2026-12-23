@@ -1,3 +1,5 @@
+import { isCopilotUrl } from "./copilot.ts";
+
 /** Only positively identified Ollama endpoints are eligible for URL correction. */
 export function isOllamaUrl(value: string): boolean {
   try {
@@ -12,6 +14,8 @@ export function isOllamaUrl(value: string): boolean {
 
 export function normalizeOpenAIBaseUrl(value: string): string {
   const base = value.trim().replace(/\/+$/, "");
+  // Copilot은 /v1 경로가 없다(404). OpenAI 관례대로 /v1을 붙여 넣은 경우를 보정한다.
+  if (isCopilotUrl(base)) return base.replace(/\/v1$/, "");
   if (!isOllamaUrl(base)) return base;
   const url = new URL(base);
   // Preserve explicit API paths, query strings and fragments. Never rewrite v4, etc.

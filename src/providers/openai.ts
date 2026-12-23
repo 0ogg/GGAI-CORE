@@ -3,6 +3,7 @@
 
 import { requestUrl } from "obsidian";
 import { normalizeOpenAIBaseUrl, ollamaRequestHeaders } from "../util/ollama.ts";
+import { copilotRequestHeaders } from "../util/copilot.ts";
 import { requestUrlAbortable } from "../util/request.ts";
 import type { ProviderAdapter, ResolvedCall } from "./base.ts";
 import type {
@@ -276,7 +277,11 @@ function resolveBaseUrl(profile: GGAIModelProfile): string {
 }
 
 function authHeaders(apiKey: string, url: string): Record<string, string> {
-  const h: Record<string, string> = { "content-type": "application/json", ...ollamaRequestHeaders(url) };
+  const h: Record<string, string> = {
+    "content-type": "application/json",
+    ...ollamaRequestHeaders(url),
+    ...copilotRequestHeaders(url),
+  };
   if (apiKey) h["Authorization"] = `Bearer ${apiKey}`;
   return h;
 }
